@@ -8,17 +8,17 @@ import type { Plugin, ResolvedConfig } from "vite";
 const traverse = (traverseModule as unknown as { default?: typeof traverseModule }).default ?? traverseModule;
 const generate = (generateModule as unknown as { default?: typeof generateModule }).default ?? generateModule;
 
-export interface SourceLensPluginOptions {
+export interface JimaViewerPluginOptions {
   include?: RegExp;
   attribute?: string;
 }
 
-export default function sourceLens(options: SourceLensPluginOptions = {}): Plugin {
+export default function jimaViewer(options: JimaViewerPluginOptions = {}): Plugin {
   let config: ResolvedConfig;
   const include = options.include ?? /\.[jt]sx$/u;
-  const attribute = options.attribute ?? "data-sourcelens";
+  const attribute = options.attribute ?? "data-jimaviewer";
   return {
-    name: "sourcelens-source-map",
+    name: "jimaviewer-source-map",
     enforce: "pre",
     configResolved(value) { config = value; },
     transform(code, id) {

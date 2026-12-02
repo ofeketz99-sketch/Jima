@@ -141,7 +141,7 @@ async function handle(message: ExtensionMessage, sender: chrome.runtime.MessageS
         const binding = await bindingById(message.bindingId);
         const all = await stagedMap();
         const pending = all[message.bindingId] ?? [];
-        const result = await (await client()).commit(binding, pending, message.mode, message.message.trim() || "Update content with SourceLens");
+        const result = await (await client()).commit(binding, pending, message.mode, message.message.trim() || "Update content with JimaViewer");
         all[message.bindingId] = [];
         const history = await storage.local("history", [] as SavedOperation[]);
         await chrome.storage.local.set({ staged: all, history: [result.operation, ...history].slice(0, 100) });

@@ -12,7 +12,7 @@
 2. הפעילו **Developer mode**.
 3. לחצו **Load unpacked**.
 4. בחרו את התיקייה `dist/`.
-5. הצמידו את SourceLens לסרגל הדפדפן.
+5. הצמידו את JimaViewer לסרגל הדפדפן.
 
 ## Vivaldi
 

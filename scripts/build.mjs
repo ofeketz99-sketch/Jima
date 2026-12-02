@@ -19,9 +19,10 @@ await Promise.all([
   cp(resolve(root, "src/popup.html"), resolve(out, "popup.html")),
   cp(resolve(root, "src/auth.html"), resolve(out, "auth.html")),
   cp(resolve(root, "src/popup.css"), resolve(out, "popup.css")),
+  cp(resolve(root, "src/icons"), resolve(out, "icons"), { recursive: true }),
 ]);
 
 const manifest = JSON.parse(await readFile(resolve(out, "manifest.json"), "utf8"));
-manifest.version_name = "0.1.0 MVP";
+manifest.version_name = "0.1.1 MVP";
 await writeFile(resolve(out, "manifest.json"), `${JSON.stringify(manifest, null, 2)}\n`);
 console.log(`Built unpacked extension at ${out}`);

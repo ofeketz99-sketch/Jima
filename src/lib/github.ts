@@ -175,14 +175,14 @@ export class GithubClient {
         body: JSON.stringify({ sha: commit.sha, force: false }),
       });
     } else {
-      branch = `sourcelens/${new Date().toISOString().replace(/[:.]/g, "-")}`;
+      branch = `jimaviewer/${new Date().toISOString().replace(/[:.]/g, "-")}`;
       await this.request(`/repos/${binding.owner}/${binding.repo}/git/refs`, {
         method: "POST",
         body: JSON.stringify({ ref: `refs/heads/${branch}`, sha: commit.sha }),
       });
       const pr = await this.request<{ html_url: string }>(`/repos/${binding.owner}/${binding.repo}/pulls`, {
         method: "POST",
-        body: JSON.stringify({ title: message, head: branch, base: binding.branch, body: "Created with SourceLens after explicit visual review." }),
+        body: JSON.stringify({ title: message, head: branch, base: binding.branch, body: "Created with JimaViewer after explicit visual review." }),
       });
       prUrl = pr.html_url;
     }

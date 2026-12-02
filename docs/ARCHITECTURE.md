@@ -8,16 +8,16 @@
 2. **Service worker** — המקום היחיד שמחזיק token ומדבר עם GitHub.
 3. **Injected editor** — מקבל את DOM הלא־מהימן, מציג UI מבודד ב־Shadow DOM ושולח snapshot נתונים בלבד.
 
-קוד האתר אינו מופעל על ידי SourceLens, וטקסט מהאתר או מהמאגר לעולם אינו מפורש כהוראה. כל תוכן שמוצג ב־UI עובר escaping.
+קוד האתר אינו מופעל על ידי JimaViewer, וטקסט מהאתר או מהמאגר לעולם אינו מפורש כהוראה. כל תוכן שמוצג ב־UI עובר escaping.
 
 ## מסלול איתור
 
 ### מצב משופר
 
-`@sourcelens/vite-plugin` מוסיף רק לאלמנטי DOM native מאפיין:
+`@jimaviewer/vite-plugin` מוסיף רק לאלמנטי DOM native מאפיין:
 
 ```html
-data-sourcelens="src/Page.tsx:18:4"
+data-jimaviewer="src/Page.tsx:18:4"
 ```
 
 ה־content script קורא את הרמז, וה־service worker פותח ישירות את הקובץ והענף המשויכים. הרמז משפר דירוג אך אינו עוקף אימות תוכן.

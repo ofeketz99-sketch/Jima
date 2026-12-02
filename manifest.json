@@ -1,12 +1,32 @@
 {
   "manifest_version": 3,
-  "name": "SourceLens — Visual Git Editor",
-  "version": "0.1.0",
+  "name": "JimaViewer — Visual Git Editor",
+  "version": "0.1.1",
   "description": "Edit text and links on sites you own, review the exact source patch, and save through GitHub.",
   "permissions": ["activeTab", "scripting", "storage", "tabs"],
   "host_permissions": ["https://api.github.com/*", "https://github.com/login/*"],
   "background": { "service_worker": "background.js", "type": "module" },
-  "action": { "default_title": "SourceLens", "default_popup": "popup.html" },
+  "icons": {
+    "16": "icons/icon16.png",
+    "32": "icons/icon32.png",
+    "48": "icons/icon48.png",
+    "128": "icons/icon128.png"
+  },
+  "action": {
+    "default_title": "JimaViewer",
+    "default_popup": "popup.html",
+    "default_icon": {
+      "16": "icons/icon16.png",
+      "32": "icons/icon32.png",
+      "48": "icons/icon48.png",
+      "128": "icons/icon128.png"
+    }
+  },
   "minimum_chrome_version": "120",
-  "web_accessible_resources": []
+  "web_accessible_resources": [
+    {
+      "resources": ["icons/icon32.png"],
+      "matches": ["http://*/*", "https://*/*"]
+    }
+  ]
 }

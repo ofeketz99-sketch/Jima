@@ -2,7 +2,7 @@ export type Locale = "he" | "en";
 
 const copy = {
   he: {
-    product: "SourceLens",
+    product: "JimaViewer",
     editMode: "מצב עריכה",
     chooseElement: "בחרו טקסט, קישור או שדה באתר",
     locating: "מאתר את המקור בקוד…",
@@ -25,7 +25,7 @@ const copy = {
     close: "סגירה",
   },
   en: {
-    product: "SourceLens",
+    product: "JimaViewer",
     editMode: "Edit mode",
     chooseElement: "Select text, a link, or a field on the page",
     locating: "Locating the source…",

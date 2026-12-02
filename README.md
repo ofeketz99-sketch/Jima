@@ -1,6 +1,10 @@
-# SourceLens
+<p align="center">
+  <img src="assets/branding/jimaviewer-pinscher-master.png" width="128" alt="JimaViewer pinscher icon">
+</p>
 
-SourceLens הוא תוסף Chromium עצמאי לעריכה ויזואלית, נקודתית ובטוחה של טקסטים וקישורים באתר קיים, ולשמירת השינוי בקוד המקור ב־GitHub. אין במוצר מודל AI, שירות LLM, יצירת קוד או תלות בספק אירוח.
+# JimaViewer
+
+JimaViewer הוא תוסף Chromium עצמאי לעריכה ויזואלית, נקודתית ובטוחה של טקסטים וקישורים באתר קיים, ולשמירת השינוי בקוד המקור ב־GitHub. אין במוצר מודל AI, שירות LLM, יצירת קוד או תלות בספק אירוח.
 
 גרסת MVP זו מממשת מסלול אמיתי: בחירת אלמנט באתר → איתור מועמדים ב־HTML/JS/TS/JSX/TSX/JSON → תצוגה מקדימה מיידית → בחירת מקור → צבירת שינויים → diff → בדיקת SHA ותחביר → commit ישיר או ענף ו־Pull Request.
 
@@ -44,7 +48,7 @@ src/content.ts                    selector, Shadow DOM editor and live preview
 src/lib/locator.ts                AST/JSON/HTML source locator and ranking
 src/lib/patcher.ts                minimal byte-range patch, diff and validation
 src/lib/github.ts                 auth, reads, conflict checks, commit and PR
-packages/vite-plugin-sourcelens/  optional explicit build mapping
+packages/vite-plugin-jimaviewer/  optional explicit build mapping
 demo/                             real React/Vite demonstration project
 tests/                            locator, patch, mapping and GitHub safety tests
 ```
