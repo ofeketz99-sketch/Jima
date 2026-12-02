@@ -26,6 +26,12 @@ JimaViewer הוא תוסף Chromium עצמאי לעריכה ויזואלית, נ
 - היסטוריה מקומית של commits ו־PRs וקישור ישיר ל־GitHub.
 - אפליקציית React/Vite אמיתית תחת `demo/`, עם build mapping פעיל.
 
+## איך משתמשים (בקצרה)
+
+1. מתקינים פעם אחת (`npm install`, `npm run build`, טוענים את `dist` ב־Vivaldi/Chrome/Edge). ההסבר המלא נמצא ב[הוראות ההתקנה](docs/INSTALL.md).
+2. לוחצים על JimaViewer ← **התחברות ל־GitHub**, יוצרים מפתח בלחיצה ומדביקים.
+3. באתר: קליק ימני ← **עריכת הדף עם JimaViewer** (או Alt+Shift+E), לוחצים על טקסט, כותבים ולוחצים **שמירה באתר**.
+
 ## התחלה מהירה
 
 ```bash

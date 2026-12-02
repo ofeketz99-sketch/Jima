@@ -23,6 +23,6 @@ await Promise.all([
 ]);
 
 const manifest = JSON.parse(await readFile(resolve(out, "manifest.json"), "utf8"));
-manifest.version_name = "0.1.1 MVP";
+manifest.version_name = "0.2.0";
 await writeFile(resolve(out, "manifest.json"), `${JSON.stringify(manifest, null, 2)}\n`);
 console.log(`Built unpacked extension at ${out}`);

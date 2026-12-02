@@ -119,7 +119,7 @@ export class GithubClient {
     return this.request("/user");
   }
 
-  async repos(): Promise<Array<{ id: number; full_name: string; private: boolean; default_branch: string; permissions?: { push?: boolean } }>> {
+  async repos(): Promise<Array<{ id: number; full_name: string; name: string; owner: { login: string }; private: boolean; default_branch: string; homepage?: string | null; pushed_at?: string; permissions?: { push?: boolean } }>> {
     return this.request("/user/repos?per_page=100&sort=updated&affiliation=owner,collaborator,organization_member");
   }
 

@@ -1,9 +1,9 @@
 {
   "manifest_version": 3,
   "name": "JimaViewer — Visual Git Editor",
-  "version": "0.1.1",
+  "version": "0.2.0",
   "description": "Edit text and links on sites you own, review the exact source patch, and save through GitHub.",
-  "permissions": ["activeTab", "scripting", "storage", "tabs"],
+  "permissions": ["activeTab", "scripting", "storage", "tabs", "contextMenus"],
   "host_permissions": ["https://api.github.com/*", "https://github.com/login/*"],
   "background": { "service_worker": "background.js", "type": "module" },
   "icons": {
@@ -20,6 +20,12 @@
       "32": "icons/icon32.png",
       "48": "icons/icon48.png",
       "128": "icons/icon128.png"
+    }
+  },
+  "commands": {
+    "toggle-editor": {
+      "suggested_key": { "default": "Alt+Shift+E" },
+      "description": "Start or stop editing the current page"
     }
   },
   "minimum_chrome_version": "120",

@@ -43,3 +43,33 @@ describe("deploy branch hint", () => {
     expect(deployBranchHint("https://user.github.io/HUB/")).toBeNull();
   });
 });
+
+describe("repository suggestions", async () => {
+  const { rankRepositories } = await import("../src/shared/site");
+  const repo = (name: string, extra: Record<string, unknown> = {}) => ({ full_name: `ofeketz99-sketch/${name}`, name, owner: { login: "ofeketz99-sketch" }, default_branch: "main", permissions: { push: true }, pushed_at: "2026-11-01T00:00:00Z", ...extra });
+  const repos = [repo("A.NAV", { pushed_at: "2026-12-02T00:00:00Z" }), repo("HUB"), repo("RONNY"), repo("Tali"), repo("Jima"), repo("Turfer")];
+
+  it("suggests HUB for the HUB GitHub Pages site, not the most recent repo", () => {
+    const [top] = rankRepositories(repos, "https://ofeketz99-sketch.github.io/HUB/a-nav/", "A·NAV — HUB");
+    expect(top).toMatchObject({ fullName: "ofeketz99-sketch/HUB", reason: "pages" });
+    expect(top.score).toBeGreaterThanOrEqual(80);
+  });
+
+  it("suggests A.NAV for its Netlify branch deploy", () => {
+    const [top] = rankRepositories(repos, "https://dev--anavfin.netlify.app/", "A.NAV | פיננסים");
+    expect(top.fullName).toBe("ofeketz99-sketch/A.NAV");
+    expect(top.score).toBeGreaterThanOrEqual(60);
+  });
+
+  it("uses the repository homepage when it is set", () => {
+    const [top] = rankRepositories([...repos, repo("site", { homepage: "https://example.com/" })], "https://example.com/about", "");
+    expect(top).toMatchObject({ fullName: "ofeketz99-sketch/site", reason: "homepage" });
+  });
+
+  it("falls back to recent activity and hides read-only repositories", () => {
+    const ranked = rankRepositories([...repos, repo("ReadOnly", { permissions: { push: false }, pushed_at: "2027-01-01T00:00:00Z" })], "https://unknown.example/", "");
+    expect(ranked[0].fullName).toBe("ofeketz99-sketch/A.NAV");
+    expect(ranked[0].score).toBe(0);
+    expect(ranked.some((item) => item.fullName.endsWith("ReadOnly"))).toBe(false);
+  });
+});

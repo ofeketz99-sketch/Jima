@@ -1,6 +1,6 @@
-import { applyCandidate, lineDiff } from "./lib/patcher";
 import { errorText, localeForPage, t, themeLabels } from "./shared/i18n";
 import { DEFAULT_THEME, loadTheme, onThemeChange, saveTheme, THEME_CONTROLS_CSS, themeControlsHtml, themeCss, themeFromEvent, type UiTheme } from "./shared/theme";
+import type { RepoSuggestion } from "./shared/site";
 import type { ApiResult, EditableKind, ElementSnapshot, ExtensionMessage, RepositoryBinding, SourceCandidate, StagedChange } from "./shared/types";
 
 declare global {
@@ -20,7 +20,7 @@ function createEditor(): { destroy(): void } {
   root.innerHTML = `<style>${styles}${THEME_CONTROLS_CSS}</style><style data-theme>${themeCss(DEFAULT_THEME, ".sl-shell,.sl-outline")}</style><div class="sl-shell" dir="${rtl ? "rtl" : "ltr"}" lang="${locale}">
     <div class="sl-toolbar"><span class="sl-brand"><img class="sl-brand-icon" src="${brandIcon}" alt="">${t(locale, "product")}</span><span class="sl-live">${t(locale, "editMode")}</span><button class="sl-icon" data-action="theme" aria-expanded="false" aria-label="${t(locale, "appearance")}" title="${t(locale, "appearance")}">${paletteIcon}</button><button class="sl-icon" data-action="close" aria-label="${t(locale, "close")}">×</button></div>
     <div class="sl-theme" hidden><h3>${t(locale, "appearance")}</h3><div class="sl-theme-body"></div></div>
-    <main class="sl-panel"><section class="sl-empty"><div class="sl-target"><img src="${brandIcon}" alt=""></div><h2>${t(locale, "chooseElement")}</h2><p>HTML · React · Vite · Next.js</p></section></main>
+    <main class="sl-panel"><section class="sl-empty"><div class="sl-target"><img src="${brandIcon}" alt=""></div><h2>${t(locale, "chooseElement")}</h2><p>${t(locale, "chooseElementHelp")}</p></section></main>
   </div><div class="sl-outline"></div>`;
 
   const panel = root.querySelector<HTMLElement>(".sl-panel")!;
@@ -147,10 +147,14 @@ function createEditor(): { destroy(): void } {
     outline.style.height = `${Math.round(rect.height)}px`;
   }
 
+  function githubUrlFor(item: SourceCandidate): string {
+    return binding ? `https://github.com/${encodeURIComponent(binding.owner)}/${encodeURIComponent(binding.repo)}/blob/${encodeURIComponent(binding.branch)}/${item.path.split("/").map(encodeURIComponent).join("/")}#L${item.line}` : "";
+  }
+
   function candidateCard(item: SourceCandidate, index: number): string {
     const active = selected?.id === item.id ? " is-active" : "";
     const percent = Math.round(item.confidence * 100);
-    const githubUrl = binding ? `https://github.com/${encodeURIComponent(binding.owner)}/${encodeURIComponent(binding.repo)}/blob/${encodeURIComponent(binding.branch)}/${item.path.split("/").map(encodeURIComponent).join("/")}#L${item.line}` : "";
+    const githubUrl = githubUrlFor(item);
     return `<div class="sl-match-wrap"><button class="sl-match${active}" data-candidate="${escapeHtml(item.id)}">
       <span><strong>${escapeHtml(item.path)}</strong><small>${item.line}:${item.column + 1} · ${percent}%${item.explicit ? ` · ${t(locale, "mapped")}` : ""}</small></span>
       <code>${escapeHtml(item.context.slice(0, 180))}</code>
@@ -158,35 +162,73 @@ function createEditor(): { destroy(): void } {
     </button>${githubUrl ? `<a class="sl-github" href="${escapeHtml(githubUrl)}" target="_blank" rel="noreferrer">${t(locale, "openGithub")}</a>` : ""}</div>`;
   }
 
-  function renderEditor(snapshot: ElementSnapshot, kinds: EditableKind[], loading = true): void {
+  const emptyState = () => `<section class="sl-empty"><div class="sl-target"><img src="${brandIcon}" alt=""></div><h2>${t(locale, "chooseElement")}</h2><p>${t(locale, "chooseElementHelp")}</p></section>`;
+
+  function renderEditor(snapshot: ElementSnapshot, kinds: EditableKind[]): void {
     panel.innerHTML = `<section class="sl-editor">
-      <div class="sl-section-head"><span>${escapeHtml(snapshot.tagName)}</span><code>${escapeHtml(snapshot.domPath)}</code></div>
-      ${kinds.length > 1 ? `<label class="sl-field"><span>${t(locale, "property")}</span><select data-field="kind">${kinds.map((kind) => `<option value="${kind}"${kind === snapshot.kind ? " selected" : ""}>${kind}</option>`).join("")}</select></label>` : ""}
-      <label class="sl-field"><span>${t(locale, "original")}</span><textarea readonly>${escapeHtml(snapshot.value)}</textarea></label>
+      ${kinds.length > 1 ? `<label class="sl-field"><span>${t(locale, "property")}</span><select data-field="kind">${kinds.map((kind) => `<option value="${kind}"${kind === snapshot.kind ? " selected" : ""}>${kindLabel(kind)}</option>`).join("")}</select></label>` : ""}
       <label class="sl-field"><span>${t(locale, "replacement")}</span><textarea data-field="next">${escapeHtml(snapshot.value)}</textarea></label>
-      <div class="sl-preview-state"><i></i>${t(locale, "preview")}</div>
-      <div class="sl-locations"><h3>${t(locale, "location")}</h3><div class="sl-matches">${loading ? `<div class="sl-loading"><i></i>${t(locale, "locating")}</div>` : ""}</div></div>
-      <div class="sl-actions"><button class="sl-secondary" data-action="cancel">${t(locale, "cancel")}</button><button class="sl-primary" data-action="stage" disabled>${t(locale, "stage")}</button></div>
+      <div class="sl-was">${t(locale, "original")}: <span>${escapeHtml(snapshot.value)}</span></div>
+      <div class="sl-matches"><div class="sl-loading"><i></i>${t(locale, "locating")}</div></div>
+      <div class="sl-actions"><button class="sl-secondary" data-action="cancel">${t(locale, "cancel")}</button><button class="sl-primary" data-action="save" disabled>${t(locale, "saveLive")}</button></div>
+      <button class="sl-link" data-action="save-pr" disabled>${t(locale, "sendPr")}</button>
+      <div class="sl-result"></div>
     </section>`;
+    const field = panel.querySelector<HTMLTextAreaElement>("[data-field=next]");
+    field?.focus();
+    field?.select();
   }
 
-  function renderCandidates(): void {
+  function kindLabel(kind: EditableKind): string {
+    return t(locale, `kind_${kind}` as Parameters<typeof t>[1]);
+  }
+
+  function setSaveEnabled(): void {
+    panel.querySelectorAll<HTMLButtonElement>("[data-action=save],[data-action=save-pr]").forEach((button) => { button.disabled = !selected; });
+  }
+
+  function renderCandidates(showAll = false): void {
     const matches = panel.querySelector<HTMLElement>(".sl-matches");
     if (!matches) return;
-    // Name the repository that was searched: "not found" is usually a binding to the wrong repo or branch, not external content.
-    if (!candidates.length) matches.innerHTML = `<div class="sl-warning"><strong>${t(locale, "noMatch")}</strong>${binding ? `<span class="sl-searched">${t(locale, "searchedIn")} <code>${escapeHtml(`${binding.owner}/${binding.repo}`)}</code> · <code>${escapeHtml(binding.branch)}</code></span>` : ""}<span>${t(locale, "noMatchHelp")}</span></div>`;
-    else {
-      matches.innerHTML = `${candidates.length > 1 ? `<p class="sl-hint">${t(locale, "chooseMatch")}</p>` : ""}${candidates.map(candidateCard).join("")}`;
-      selected = candidates.length === 1 || candidates[0].confidence >= 0.9 ? candidates[0] : null;
-      if (selected) matches.querySelector(`[data-candidate="${CSS.escape(selected.id)}"]`)?.classList.add("is-active");
+    if (!candidates.length) {
+      // Name the repository that was searched: "not found" is usually a link to the wrong repo or branch, not external content.
+      matches.innerHTML = `<div class="sl-warning"><strong>${t(locale, "noMatch")}</strong>${binding ? `<span class="sl-searched">${t(locale, "searchedIn")} <code>${escapeHtml(`${binding.owner}/${binding.repo}`)}</code> · <code>${escapeHtml(binding.branch)}</code></span>` : ""}<span>${t(locale, "noMatchHelp")}</span><button class="sl-link sl-inline" data-action="relink">${t(locale, "changeRepo")}</button></div>`;
+    } else {
+      if (!showAll && selected === null) selected = candidates.length === 1 || candidates[0].confidence >= 0.9 ? candidates[0] : null;
+      if (selected && !showAll) {
+        // One confident place: show it as a single line, not a list to study.
+        const githubUrl = githubUrlFor(selected);
+        matches.innerHTML = `<div class="sl-found"><span>${t(locale, "foundAt")}</span><a href="${escapeHtml(githubUrl)}" target="_blank" rel="noreferrer" title="${t(locale, "openGithub")}"><code>${escapeHtml(selected.path)}</code> · ${t(locale, "line")} ${selected.line}</a>${candidates.length > 1 ? `<button class="sl-link sl-inline" data-action="show-all">${t(locale, "otherPlace")}</button>` : ""}</div>`;
+      } else {
+        matches.innerHTML = `<p class="sl-hint">${t(locale, "chooseMatch")}</p>${candidates.map(candidateCard).join("")}`;
+      }
     }
-    const stage = panel.querySelector<HTMLButtonElement>("[data-action=stage]");
-    if (stage) stage.disabled = !selected;
+    setSaveEnabled();
+  }
+
+  /** Inline linking when the page is not linked to a repository yet. */
+  async function renderLinkSite(): Promise<void> {
+    const matches = panel.querySelector<HTMLElement>(".sl-matches");
+    if (!matches) return;
+    matches.innerHTML = `<div class="sl-link-site"><strong>${t(locale, "linkTitle")}</strong><span>${t(locale, "linkHelp")}</span><select data-field="repo" disabled><option>…</option></select><button class="sl-primary" data-action="link-site" disabled>${t(locale, "linkButton")}</button></div>`;
+    try {
+      const suggestions = await send<RepoSuggestion[]>({ type: "SUGGEST_REPOS", pageUrl: location.href, title: document.title });
+      const select = matches.querySelector<HTMLSelectElement>("[data-field=repo]");
+      const button = matches.querySelector<HTMLButtonElement>("[data-action=link-site]");
+      if (!select || !button) return;
+      const current = binding ? `${binding.owner}/${binding.repo}` : "";
+      select.innerHTML = suggestions.map((item, index) => `<option value="${escapeHtml(item.fullName)}"${index === 0 ? " selected" : ""}>${escapeHtml(item.fullName)}${item.score >= 60 ? ` — ${t(locale, "recommended")}` : ""}${item.fullName === current ? ` (${t(locale, "currentLink")})` : ""}</option>`).join("");
+      select.disabled = !suggestions.length;
+      button.disabled = !suggestions.length;
+    } catch (error) {
+      matches.innerHTML = `<div class="sl-warning">${escapeHtml(explain(error))}</div>`;
+    }
   }
 
   async function selectElement(element: HTMLElement, kind?: EditableKind): Promise<void> {
     const kinds = editableKinds(element);
     if (!kinds.length) return;
+    if (target && originalPreview && target !== element) setValue(target, originalPreview.kind, originalPreview.value);
     target = element;
     const chosenKind = kind && kinds.includes(kind) ? kind : kinds[0];
     activeSnapshot = snapshotFor(element, chosenKind);
@@ -194,16 +236,21 @@ function createEditor(): { destroy(): void } {
     candidates = [];
     selected = null;
     moveOutline(element);
-    renderEditor(activeSnapshot, kinds, true);
+    renderEditor(activeSnapshot, kinds);
+    await locateActive();
+  }
+
+  async function locateActive(): Promise<void> {
+    if (!activeSnapshot) return;
     try {
       const result = await send<{ binding: RepositoryBinding; candidates: SourceCandidate[] }>({ type: "LOCATE_SOURCE", pageUrl: location.href, snapshot: activeSnapshot });
       binding = result.binding;
       candidates = result.candidates;
       renderCandidates();
     } catch (error) {
-      const message = explain(error);
+      if ((error as { code?: string }).code === "SITE_NOT_CONNECTED") { void renderLinkSite(); return; }
       const matches = panel.querySelector<HTMLElement>(".sl-matches");
-      if (matches) matches.innerHTML = `<div class="sl-warning">${escapeHtml(message)}</div>`;
+      if (matches) matches.innerHTML = `<div class="sl-warning">${escapeHtml(explain(error))}</div>`;
     }
   }
 
@@ -211,62 +258,67 @@ function createEditor(): { destroy(): void } {
     return value.replace(/[&<>"']/g, (char) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#039;" })[char]!);
   }
 
-  async function showPending(): Promise<void> {
-    if (!binding) return;
-    const staged = await send<StagedChange[]>({ type: "LIST_STAGED", bindingId: binding.id });
-    const diffs = staged.map((change) => {
-      let diff = "";
-      try { diff = lineDiff(change.candidate.source, applyCandidate(change.candidate.source, change.candidate, change.nextValue), change.candidate.path); }
-      catch { diff = `${change.candidate.path}: preview unavailable`; }
-      return `<article class="sl-change"><div><strong>${escapeHtml(change.candidate.path)}:${change.candidate.line}</strong><button data-remove="${change.id}">×</button></div><p><del>${escapeHtml(change.snapshot.value)}</del><ins>${escapeHtml(change.nextValue)}</ins></p><pre>${escapeHtml(diff)}</pre></article>`;
-    }).join("");
-    panel.innerHTML = `<section class="sl-pending"><div class="sl-section-head"><h2>${t(locale, "pending")}</h2><span>${staged.length}</span></div>
-      <div class="sl-change-list">${diffs || `<div class="sl-warning">${locale === "he" ? "אין שינויים ממתינים" : "No pending changes"}</div>`}</div>
-      ${staged.length ? `<label class="sl-field"><span>${t(locale, "commitMessage")}</span><input data-field="message" value="Update website copy with JimaViewer"></label>
-      <div class="sl-save"><button class="sl-primary" data-action="commit-pr">${t(locale, "savePr")}</button><button class="sl-secondary" data-action="commit-direct">${t(locale, "saveDirect")}</button></div>` : ""}
-      <button class="sl-link" data-action="back">${locale === "he" ? "חזרה לבחירה" : "Back to selection"}</button>
-      <div class="sl-result"></div></section>`;
-  }
-
-  async function stageCurrent(): Promise<void> {
+  async function save(mode: "pull-request" | "direct"): Promise<void> {
     const input = panel.querySelector<HTMLTextAreaElement>("[data-field=next]");
-    if (!target || !activeSnapshot || !selected || !binding || !input) return;
-    const change: StagedChange = {
-      id: crypto.randomUUID(),
-      bindingId: binding.id,
-      pageUrl: location.href,
-      snapshot: activeSnapshot,
-      candidate: selected,
-      nextValue: input.value,
-      createdAt: Date.now(),
-    };
-    await send({ type: "STAGE_CHANGE", change });
-    await showPending();
+    const resultBox = panel.querySelector<HTMLElement>(".sl-result");
+    if (!target || !activeSnapshot || !selected || !binding || !input || !resultBox) return;
+    const nextValue = input.value;
+    if (nextValue === activeSnapshot.value) { resultBox.innerHTML = `<div class="sl-warning">${t(locale, "nothingChanged")}</div>`; return; }
+    const change: StagedChange = { id: crypto.randomUUID(), bindingId: binding.id, pageUrl: location.href, snapshot: activeSnapshot, candidate: selected, nextValue, createdAt: Date.now() };
+    panel.querySelectorAll<HTMLButtonElement>("button,textarea,select").forEach((item) => { (item as HTMLButtonElement).disabled = true; });
+    resultBox.innerHTML = `<div class="sl-loading"><i></i>${t(locale, "saving")}</div>`;
+    try {
+      const result = await send<{ operation: { prUrl?: string; commitSha: string } }>({ type: "SAVE_NOW", change, mode });
+      const branch = `<code>${escapeHtml(binding.branch)}</code>`;
+      // The new text is now the page's own: don't revert it on close.
+      originalPreview = { kind: activeSnapshot.kind, value: nextValue };
+      if (result.operation.prUrl) {
+        resultBox.innerHTML = `<div class="sl-success"><strong>${t(locale, "saved")}</strong><span>${t(locale, "savedPrNote").replace("{branch}", branch)}</span><a href="${escapeHtml(result.operation.prUrl)}" target="_blank" rel="noreferrer">${t(locale, "openPr")}</a></div>${nextButton()}`;
+      } else {
+        resultBox.innerHTML = `<div class="sl-success" data-live><strong>${t(locale, "savedWaiting")}</strong><span>${t(locale, "savedDirectNote").replace("{branch}", branch)}</span></div>${nextButton()}`;
+        void watchLive(activeSnapshot.value, nextValue, resultBox.querySelector<HTMLElement>("[data-live]")!);
+      }
+    } catch (error) {
+      const isConflict = (error as { code?: string }).code === "CONFLICT";
+      resultBox.innerHTML = `<div class="sl-warning">${isConflict ? t(locale, "conflict") : escapeHtml(explain(error))}</div>`;
+      panel.querySelectorAll<HTMLButtonElement>("button,textarea,select").forEach((item) => { (item as HTMLButtonElement).disabled = false; });
+      setSaveEnabled();
+    }
   }
 
-  async function commit(mode: "pull-request" | "direct"): Promise<void> {
-    if (!binding) return;
-    const resultBox = panel.querySelector<HTMLElement>(".sl-result");
-    const message = panel.querySelector<HTMLInputElement>("[data-field=message]")?.value || "Update website copy with JimaViewer";
-    panel.querySelectorAll<HTMLButtonElement>("button").forEach((button) => { button.disabled = true; });
-    try {
-      const result = await send<{ operation: { prUrl?: string; commitSha: string } }>({ type: "COMMIT_CHANGES", bindingId: binding.id, mode, message });
-      // Say plainly whether the site will change: a pull request does nothing until it is merged.
-      const branch = escapeHtml(binding.branch);
-      if (resultBox) resultBox.innerHTML = result.operation.prUrl
-        ? `<div class="sl-success"><strong>${t(locale, "saved")}</strong><span>${t(locale, "savedPrNote").replace("{branch}", `<code>${branch}</code>`)}</span><a href="${escapeHtml(result.operation.prUrl)}" target="_blank" rel="noreferrer">${t(locale, "openPr")}</a></div>`
-        : `<div class="sl-success"><strong>${t(locale, "saved")}</strong> <code>${result.operation.commitSha.slice(0, 8)}</code><span>${t(locale, "savedDirectNote").replace("{branch}", `<code>${branch}</code>`)}</span></div>`;
-    } catch (error) {
-      const isConflict = error instanceof Error && (error as Error & { code?: string }).code === "CONFLICT";
-      if (resultBox) resultBox.innerHTML = `<div class="sl-warning">${isConflict ? t(locale, "conflict") : escapeHtml(explain(error))}</div>`;
-      panel.querySelectorAll<HTMLButtonElement>("button").forEach((button) => { button.disabled = false; });
+  const nextButton = () => `<button class="sl-secondary sl-next" data-action="next">${t(locale, "editAnother")}</button>`;
+
+  /**
+   * Confirms the saved text actually reached the live site, so "I refreshed and
+   * nothing changed" becomes a clear answer instead of a guess.
+   */
+  async function watchLive(before: string, after: string, box: HTMLElement): Promise<void> {
+    const contains = (html: string, value: string) => {
+      const plain = value.replace(/\s+/gu, " ").trim();
+      const flat = html.replace(/\s+/gu, " ");
+      return flat.includes(plain) || flat.includes(escapeHtml(plain)) || flat.includes(plain.replace(/&/gu, "&amp;"));
+    };
+    const deadline = Date.now() + 5 * 60_000;
+    let verifiable: boolean | null = null;
+    while (Date.now() < deadline && !destroyed && box.isConnected) {
+      await new Promise((resolve) => setTimeout(resolve, verifiable === null ? 4000 : 10_000));
+      let html = "";
+      try { html = await (await fetch(location.href, { cache: "no-store", credentials: "same-origin" })).text(); } catch { continue; }
+      // Text rendered by JavaScript is not in the HTML: nothing to compare against.
+      if (verifiable === null) verifiable = contains(html, before) || contains(html, after);
+      if (!verifiable) { box.innerHTML = `<strong>${t(locale, "saved")}</strong><span>${t(locale, "liveUnknown")}</span>`; return; }
+      if (contains(html, after) && !contains(html, before)) {
+        box.innerHTML = `<strong>${t(locale, "liveDone")}</strong><button class="sl-link sl-inline" data-action="reload">${t(locale, "reload")}</button>`;
+        return;
+      }
     }
+    if (!destroyed && box.isConnected) box.innerHTML = `<strong>${t(locale, "saved")}</strong><span>${t(locale, "liveSlow").replace("{branch}", `<code>${escapeHtml(binding?.branch ?? "")}</code>`)}</span>`;
   }
 
   function onPointerMove(event: PointerEvent): void {
     const element = event.target;
     if (!(element instanceof HTMLElement) || element === host || host.contains(element)) return;
-    if (!editableKinds(element).length) { outline.style.display = "none"; return; }
+    if (!editableKinds(element).length) { if (!target) outline.style.display = "none"; return; }
     moveOutline(element);
   }
 
@@ -279,11 +331,24 @@ function createEditor(): { destroy(): void } {
     void selectElement(element);
   }
 
+  function resetSelection(): void {
+    if (target && originalPreview) setValue(target, originalPreview.kind, originalPreview.value);
+    target = null; activeSnapshot = null; selected = null; outline.style.display = "none";
+    panel.innerHTML = emptyState();
+  }
+
   root.addEventListener("input", (event) => {
     const themed = themeFromEvent(event, theme);
     if (themed) { applyTheme(themed); void saveTheme(themed); return; }
     const input = event.target as HTMLTextAreaElement;
     if (input.matches("[data-field=next]") && target && activeSnapshot) setValue(target, activeSnapshot.kind, input.value);
+  });
+
+  root.addEventListener("keydown", (event) => {
+    const keyboard = event as KeyboardEvent;
+    // Ctrl/Cmd+Enter saves, Escape cancels.
+    if (keyboard.key === "Enter" && (keyboard.ctrlKey || keyboard.metaKey) && selected) { keyboard.preventDefault(); void save("direct"); }
+    else if (keyboard.key === "Escape" && target) { keyboard.preventDefault(); resetSelection(); }
   });
 
   root.addEventListener("change", (event) => {
@@ -302,14 +367,7 @@ function createEditor(): { destroy(): void } {
     const candidateId = button.dataset.candidate;
     if (candidateId) {
       selected = candidates.find((item) => item.id === candidateId) ?? null;
-      root.querySelectorAll(".sl-match").forEach((item) => item.classList.toggle("is-active", (item as HTMLElement).dataset.candidate === candidateId));
-      const stage = panel.querySelector<HTMLButtonElement>("[data-action=stage]");
-      if (stage) stage.disabled = !selected;
-      return;
-    }
-    const removeId = button.dataset.remove;
-    if (removeId && binding) {
-      void send({ type: "REMOVE_STAGED", bindingId: binding.id, changeId: removeId }).then(showPending);
+      renderCandidates();
       return;
     }
     switch (button.dataset.action) {
@@ -321,17 +379,28 @@ function createEditor(): { destroy(): void } {
         if (open) themeBody.innerHTML = themeControlsHtml(theme, themeLabels(locale));
         break;
       }
-      case "cancel":
-        if (target && originalPreview) setValue(target, originalPreview.kind, originalPreview.value);
-        target = null; activeSnapshot = null; outline.style.display = "none";
-        panel.innerHTML = `<section class="sl-empty"><div class="sl-target"><img src="${brandIcon}" alt=""></div><h2>${t(locale, "chooseElement")}</h2><p>HTML · React · Vite · Next.js</p></section>`;
+      case "cancel": resetSelection(); break;
+      case "save": void save("direct"); break;
+      case "save-pr": void save("pull-request"); break;
+      case "show-all": selected = null; renderCandidates(true); break;
+      case "relink": void renderLinkSite(); break;
+      case "link-site": {
+        const fullName = panel.querySelector<HTMLSelectElement>("[data-field=repo]")?.value;
+        if (!fullName) break;
+        (button as HTMLButtonElement).disabled = true;
+        void send<RepositoryBinding>({ type: "LINK_SITE", pageUrl: location.href, fullName }).then((linked) => {
+          binding = linked;
+          const matches = panel.querySelector<HTMLElement>(".sl-matches");
+          if (matches) matches.innerHTML = `<div class="sl-loading"><i></i>${t(locale, "locating")}</div>`;
+          return locateActive();
+        }).catch((error) => { (button as HTMLButtonElement).disabled = false; const matches = panel.querySelector<HTMLElement>(".sl-matches"); if (matches) matches.innerHTML = `<div class="sl-warning">${escapeHtml(explain(error))}</div>`; });
         break;
-      case "stage": void stageCurrent(); break;
-      case "commit-pr": void commit("pull-request"); break;
-      case "commit-direct": void commit("direct"); break;
-      case "back":
-        panel.innerHTML = `<section class="sl-empty"><div class="sl-target"><img src="${brandIcon}" alt=""></div><h2>${t(locale, "chooseElement")}</h2><p>HTML · React · Vite · Next.js</p></section>`;
+      }
+      case "next":
+        target = null; activeSnapshot = null; selected = null; outline.style.display = "none";
+        panel.innerHTML = emptyState();
         break;
+      case "reload": location.reload(); break;
     }
   });
 
@@ -436,6 +505,15 @@ const styles = String.raw`
   .sl-change ins{color:var(--sl-ink);text-decoration:none}
   .sl-change pre{max-height:145px;overflow:auto;margin:0;padding:10px;background:var(--sl-code-bg);color:var(--sl-code-text);border-top:1px solid var(--sl-line);font-size:11px;line-height:1.5;white-space:pre;direction:ltr;text-align:left}
   .sl-result{margin-top:12px}
+  .sl-was{margin:-4px 0 12px;font-size:12px;color:var(--sl-muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.sl-was span{color:var(--sl-text)}
+  .sl-found{display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:9px 11px;border-radius:9px;border:1px solid color-mix(in srgb,var(--sl-brand) 30%,transparent);background:color-mix(in srgb,var(--sl-brand) 7%,transparent);font-size:12px;color:var(--sl-muted)}
+  .sl-found a{color:var(--sl-ink);text-decoration:none;direction:ltr;unicode-bidi:isolate}.sl-found a:hover{text-decoration:underline}.sl-found code{font-size:11px}
+  .sl-link-site{display:grid;gap:8px;padding:12px;border-radius:10px;border:1px solid var(--sl-line);background:var(--sl-elev);font-size:12px}.sl-link-site strong{font-size:13px}.sl-link-site span{color:var(--sl-muted)}
+  .sl-link-site select{width:100%;min-height:38px;border:1px solid var(--sl-line);border-radius:8px;background:var(--sl-bg);color:var(--sl-text);padding:6px 8px;font-size:13px}
+  .sl-inline{display:inline;margin:0;padding:0;font-size:12px;text-decoration:underline;color:var(--sl-ink)}
+  .sl-editor .sl-actions{margin-top:14px}.sl-editor>.sl-link{margin-top:10px;font-size:12px}.sl-editor>.sl-link:disabled{opacity:.4;cursor:default}
+  .sl-next{width:100%;margin-top:10px}
+  .sl-field textarea[data-field=next]{min-height:80px;font-size:15px}
   .sl-success strong{display:block;font-weight:650;margin-bottom:4px}.sl-success span{display:block;margin-top:4px;color:var(--sl-text)}.sl-success span code{direction:ltr;unicode-bidi:isolate}
   .sl-warning strong{display:block;font-weight:650;margin-bottom:4px}.sl-warning>span{display:block;margin-top:4px}.sl-searched code{font-size:11px;direction:ltr;unicode-bidi:isolate;color:var(--sl-text)}
 `;

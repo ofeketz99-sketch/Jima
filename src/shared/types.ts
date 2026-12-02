@@ -81,7 +81,7 @@ export type ExtensionMessage =
   | { type: "ACTIVATE_TAB"; tabId?: number }
   | { type: "START_DEVICE_FLOW"; clientId: string }
   | { type: "POLL_DEVICE_FLOW"; clientId: string; deviceCode: string }
-  | { type: "SET_TOKEN"; token: string }
+  | { type: "SET_TOKEN"; token: string; remember?: boolean }
   | { type: "LOG_OUT" }
   | { type: "AUTH_STATUS" }
   | { type: "LIST_REPOS" }
@@ -95,7 +95,10 @@ export type ExtensionMessage =
   | { type: "REMOVE_STAGED"; bindingId: string; changeId: string }
   | { type: "CLEAR_STAGED"; bindingId: string }
   | { type: "COMMIT_CHANGES"; bindingId: string; mode: "pull-request" | "direct"; message: string }
-  | { type: "LIST_HISTORY" };
+  | { type: "LIST_HISTORY" }
+  | { type: "SUGGEST_REPOS"; pageUrl: string; title?: string }
+  | { type: "LINK_SITE"; pageUrl: string; fullName: string; branch?: string }
+  | { type: "SAVE_NOW"; change: StagedChange; mode: "pull-request" | "direct" };
 
 export interface ApiResult<T = unknown> {
   ok: boolean;
