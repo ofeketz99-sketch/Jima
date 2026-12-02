@@ -82,6 +82,35 @@ export function localeForPage(): Locale {
   return language.toLowerCase().startsWith("he") ? "he" : "en";
 }
 
+const errors: Record<Locale, Record<string, string>> = {
+  he: {
+    NOT_AUTHENTICATED: "התוסף לא מחובר ל־GitHub (החיבור נמחק כשהדפדפן נסגר). פתחו את התוסף והתחברו מחדש.",
+    AUTH_INVALID: "GitHub דחה את החיבור: ה־token פג תוקף או בוטל. פתחו את התוסף, התנתקו והתחברו מחדש.",
+    SITE_NOT_CONNECTED: "העמוד הזה עדיין לא משויך למאגר. פתחו את התוסף, בחרו מאגר וענף ולחצו Save project.",
+    BINDING_NOT_FOUND: "שיוך הפרויקט נמחק. פתחו את התוסף ושייכו את האתר מחדש.",
+    NO_ACCESS: "ל־token אין הרשאה למאגר הזה. ב־fine-grained token צריך לבחור את המאגר ולתת Contents: Read and write ו־Pull requests: Read and write.",
+    REPO_NOT_FOUND: "המאגר או הענף לא נמצאו, או שה־token לא כולל את המאגר הזה. בדקו את השיוך בתוסף.",
+    RATE_LIMITED: "הגעתם למגבלת הבקשות של GitHub. נסו שוב בעוד כמה דקות.",
+    OFFLINE: "אין חיבור ל־GitHub. בדקו את החיבור לאינטרנט ונסו שוב.",
+    NO_STAGED_CHANGES: "אין שינויים לשמירה.",
+  },
+  en: {
+    NOT_AUTHENTICATED: "The extension is not connected to GitHub (the connection is cleared when the browser closes). Open the extension and connect again.",
+    AUTH_INVALID: "GitHub rejected the connection: the token expired or was revoked. Open the extension, log out and connect again.",
+    SITE_NOT_CONNECTED: "This page is not connected to a repository yet. Open the extension, choose a repository and branch, and press Save project.",
+    BINDING_NOT_FOUND: "The project connection was removed. Open the extension and connect the site again.",
+    NO_ACCESS: "The token has no access to this repository. A fine-grained token needs this repository with Contents and Pull requests set to Read and write.",
+    REPO_NOT_FOUND: "The repository or branch was not found, or the token does not include this repository. Check the connection in the extension.",
+    RATE_LIMITED: "GitHub's request limit was reached. Try again in a few minutes.",
+    OFFLINE: "GitHub cannot be reached. Check the internet connection and try again.",
+    NO_STAGED_CHANGES: "There are no changes to save.",
+  },
+};
+
+export function errorText(locale: Locale, code: string): string | null {
+  return errors[locale][code] ?? null;
+}
+
 export function themeLabels(locale: Locale): ThemeLabels {
   return {
     appearance: t(locale, "appearance"),

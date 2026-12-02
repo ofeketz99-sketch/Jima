@@ -1,5 +1,5 @@
 import { applyCandidate, lineDiff } from "./lib/patcher";
-import { localeForPage, t, themeLabels } from "./shared/i18n";
+import { errorText, localeForPage, t, themeLabels } from "./shared/i18n";
 import { DEFAULT_THEME, loadTheme, onThemeChange, saveTheme, THEME_CONTROLS_CSS, themeControlsHtml, themeCss, themeFromEvent, type UiTheme } from "./shared/theme";
 import type { ApiResult, EditableKind, ElementSnapshot, ExtensionMessage, RepositoryBinding, SourceCandidate, StagedChange } from "./shared/types";
 
@@ -43,6 +43,14 @@ function createEditor(): { destroy(): void } {
   let candidates: SourceCandidate[] = [];
   let selected: SourceCandidate | null = null;
   let destroyed = false;
+
+  /** Turns a failure into one sentence saying what happened and what to do. */
+  const explain = (error: unknown): string => {
+    const code = (error as { code?: string } | null)?.code;
+    const known = code ? errorText(locale, code) : null;
+    if (known) return known;
+    return error instanceof Error ? error.message : String(error);
+  };
 
   const send = async <T>(message: ExtensionMessage): Promise<T> => {
     const response = await chrome.runtime.sendMessage(message) as ApiResult<T>;
@@ -192,9 +200,7 @@ function createEditor(): { destroy(): void } {
       candidates = result.candidates;
       renderCandidates();
     } catch (error) {
-      const message = error instanceof Error && error.message === "SITE_NOT_CONNECTED"
-        ? (locale === "he" ? "האתר עדיין לא משויך למאגר. פתחו את התוסף והוסיפו פרויקט." : "This site is not connected to a repository. Open the extension to add it.")
-        : (error instanceof Error ? error.message : String(error));
+      const message = explain(error);
       const matches = panel.querySelector<HTMLElement>(".sl-matches");
       if (matches) matches.innerHTML = `<div class="sl-warning">${escapeHtml(message)}</div>`;
     }
@@ -247,7 +253,7 @@ function createEditor(): { destroy(): void } {
       if (resultBox) resultBox.innerHTML = `<div class="sl-success">${t(locale, "saved")}${result.operation.prUrl ? `<a href="${escapeHtml(result.operation.prUrl)}" target="_blank">Pull Request</a>` : `<code>${result.operation.commitSha.slice(0, 8)}</code>`}</div>`;
     } catch (error) {
       const isConflict = error instanceof Error && (error as Error & { code?: string }).code === "CONFLICT";
-      if (resultBox) resultBox.innerHTML = `<div class="sl-warning">${isConflict ? t(locale, "conflict") : escapeHtml(error instanceof Error ? error.message : String(error))}</div>`;
+      if (resultBox) resultBox.innerHTML = `<div class="sl-warning">${isConflict ? t(locale, "conflict") : escapeHtml(explain(error))}</div>`;
       panel.querySelectorAll<HTMLButtonElement>("button").forEach((button) => { button.disabled = false; });
     }
   }

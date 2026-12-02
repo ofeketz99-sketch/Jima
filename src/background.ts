@@ -1,4 +1,5 @@
 import { GithubClient, pollDeviceFlow, startDeviceFlow } from "./lib/github";
+import { bindingForPage, sameScope } from "./shared/site";
 import type { ApiResult, ExtensionMessage, RepositoryBinding, SavedOperation, StagedChange } from "./shared/types";
 
 const storage = {
@@ -16,9 +17,19 @@ function okay<T>(data: T): ApiResult<T> {
   return { ok: true, data };
 }
 
+const KNOWN_CODES = new Set(["NOT_AUTHENTICATED", "SITE_NOT_CONNECTED", "BINDING_NOT_FOUND", "NO_STAGED_CHANGES", "PAGE_NOT_EDITABLE"]);
+
+/** Gives the UI a stable code so it can explain the problem instead of echoing GitHub's text. */
 function failure(error: unknown): ApiResult {
   const message = error instanceof Error ? error.message : String(error);
-  const code = message.startsWith("CONFLICT:") ? "CONFLICT" : undefined;
+  const status = (error as { status?: number } | null)?.status;
+  let code: string | undefined;
+  if (message.startsWith("CONFLICT:")) code = "CONFLICT";
+  else if (KNOWN_CODES.has(message)) code = message;
+  else if (status === 401) code = "AUTH_INVALID";
+  else if (status === 403 || status === 429) code = /rate limit/iu.test(message) ? "RATE_LIMITED" : "NO_ACCESS";
+  else if (status === 404) code = "REPO_NOT_FOUND";
+  else if (/Failed to fetch|NetworkError/iu.test(message)) code = "OFFLINE";
   return { ok: false, error: message, code };
 }
 
@@ -39,8 +50,7 @@ async function bindingById(id: string): Promise<RepositoryBinding> {
 }
 
 async function bindingForUrl(url: string): Promise<RepositoryBinding> {
-  const origin = new URL(url).origin;
-  const found = (await bindings()).find((binding) => binding.origin === origin);
+  const found = bindingForPage(await bindings(), url);
   if (!found) throw new Error("SITE_NOT_CONNECTED");
   return found;
 }
@@ -99,7 +109,7 @@ async function handle(message: ExtensionMessage, sender: chrome.runtime.MessageS
         return okay(await bindings());
       case "SAVE_BINDING": {
         const all = await bindings();
-        const next = [...all.filter((item) => item.id !== message.binding.id && item.origin !== message.binding.origin), message.binding];
+        const next = [...all.filter((item) => item.id !== message.binding.id && !sameScope(item, message.binding)), message.binding];
         await chrome.storage.local.set({ bindings: next });
         return okay(next);
       }

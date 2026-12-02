@@ -40,6 +40,8 @@ export interface SourceCandidate {
 export interface RepositoryBinding {
   id: string;
   origin: string;
+  /** Path the binding covers, e.g. "/HUB/" for a GitHub Pages project site. Missing means "/". */
+  pathPrefix?: string;
   owner: string;
   repo: string;
   branch: string;
