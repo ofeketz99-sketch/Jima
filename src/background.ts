@@ -1,4 +1,5 @@
 import { GithubClient, pollDeviceFlow, startDeviceFlow } from "./lib/github";
+import { bindingForPage, defaultPathPrefix, deployBranchHint, rankRepositories, sameScope } from "./shared/site";
 import type { ApiResult, ExtensionMessage, RepositoryBinding, SavedOperation, StagedChange } from "./shared/types";
 
 const storage = {
@@ -16,14 +17,33 @@ function okay<T>(data: T): ApiResult<T> {
   return { ok: true, data };
 }
 
+const KNOWN_CODES = new Set(["NOT_AUTHENTICATED", "SITE_NOT_CONNECTED", "BINDING_NOT_FOUND", "NO_STAGED_CHANGES", "PAGE_NOT_EDITABLE"]);
+
+/** Gives the UI a stable code so it can explain the problem instead of echoing GitHub's text. */
 function failure(error: unknown): ApiResult {
   const message = error instanceof Error ? error.message : String(error);
-  const code = message.startsWith("CONFLICT:") ? "CONFLICT" : undefined;
+  const status = (error as { status?: number } | null)?.status;
+  let code: string | undefined;
+  if (message.startsWith("CONFLICT:")) code = "CONFLICT";
+  else if (KNOWN_CODES.has(message)) code = message;
+  else if (status === 401) code = "AUTH_INVALID";
+  else if (status === 403 || status === 429) code = /rate limit/iu.test(message) ? "RATE_LIMITED" : "NO_ACCESS";
+  else if (status === 404) code = "REPO_NOT_FOUND";
+  else if (/Failed to fetch|NetworkError/iu.test(message)) code = "OFFLINE";
   return { ok: false, error: message, code };
 }
 
+/**
+ * The GitHub token. "Remember on this computer" keeps it in extension-only
+ * local storage so a browser restart does not sign the user out; otherwise it
+ * lives in session storage and is cleared when the browser closes.
+ */
+async function savedToken(): Promise<string> {
+  return (await storage.session("githubToken", "")) || (await storage.local("githubTokenRemembered", ""));
+}
+
 async function client(): Promise<GithubClient> {
-  const token = await storage.session("githubToken", "");
+  const token = await savedToken();
   if (!token) throw new Error("NOT_AUTHENTICATED");
   return new GithubClient(token);
 }
@@ -39,10 +59,20 @@ async function bindingById(id: string): Promise<RepositoryBinding> {
 }
 
 async function bindingForUrl(url: string): Promise<RepositoryBinding> {
-  const origin = new URL(url).origin;
-  const found = (await bindings()).find((binding) => binding.origin === origin);
+  const found = bindingForPage(await bindings(), url);
   if (!found) throw new Error("SITE_NOT_CONNECTED");
   return found;
+}
+
+/** Opens (or closes, if already open) the editor on a tab. */
+async function activate(tabId: number): Promise<void> {
+  try {
+    await chrome.scripting.executeScript({ target: { tabId }, files: ["content.js"] });
+  } catch (error) {
+    const text = error instanceof Error ? error.message : String(error);
+    if (!/Cannot access|chrome:\/\/|vivaldi:\/\/|edge:\/\/|extensions gallery/iu.test(text)) throw error;
+    throw new Error("PAGE_NOT_EDITABLE");
+  }
 }
 
 async function stagedMap(): Promise<Record<string, StagedChange[]>> {
@@ -55,13 +85,7 @@ async function handle(message: ExtensionMessage, sender: chrome.runtime.MessageS
       case "ACTIVATE_TAB": {
         const tabId = message.tabId ?? sender.tab?.id;
         if (!tabId) throw new Error("TAB_NOT_FOUND");
-        try {
-          await chrome.scripting.executeScript({ target: { tabId }, files: ["content.js"] });
-        } catch (error) {
-          const text = error instanceof Error ? error.message : String(error);
-          if (!text.includes("Cannot access") && !text.includes("chrome://")) throw error;
-          throw new Error("PAGE_NOT_EDITABLE");
-        }
+        await activate(tabId);
         return okay({ activated: true });
       }
       case "START_DEVICE_FLOW":
@@ -79,15 +103,19 @@ async function handle(message: ExtensionMessage, sender: chrome.runtime.MessageS
         const token = message.token.trim();
         const viewer = await new GithubClient(token).viewer();
         await chrome.storage.session.set({ githubToken: token });
-        await chrome.storage.local.set({ githubViewer: viewer });
+        if (message.remember) await chrome.storage.local.set({ githubViewer: viewer, githubTokenRemembered: token });
+        else {
+          await chrome.storage.local.set({ githubViewer: viewer });
+          await chrome.storage.local.remove("githubTokenRemembered");
+        }
         return okay(viewer);
       }
       case "LOG_OUT":
         await chrome.storage.session.remove("githubToken");
-        await chrome.storage.local.remove("githubViewer");
+        await chrome.storage.local.remove(["githubViewer", "githubTokenRemembered"]);
         return okay({ loggedOut: true });
       case "AUTH_STATUS": {
-        const token = await storage.session("githubToken", "");
+        const token = await savedToken();
         const viewer = await storage.local<{ login: string; avatar_url: string } | null>("githubViewer", null);
         return okay({ authenticated: Boolean(token), viewer });
       }
@@ -99,7 +127,7 @@ async function handle(message: ExtensionMessage, sender: chrome.runtime.MessageS
         return okay(await bindings());
       case "SAVE_BINDING": {
         const all = await bindings();
-        const next = [...all.filter((item) => item.id !== message.binding.id && item.origin !== message.binding.origin), message.binding];
+        const next = [...all.filter((item) => item.id !== message.binding.id && !sameScope(item, message.binding)), message.binding];
         await chrome.storage.local.set({ bindings: next });
         return okay(next);
       }
@@ -147,6 +175,38 @@ async function handle(message: ExtensionMessage, sender: chrome.runtime.MessageS
         await chrome.storage.local.set({ staged: all, history: [result.operation, ...history].slice(0, 100) });
         return okay(result);
       }
+      case "SUGGEST_REPOS":
+        return okay(rankRepositories(await (await client()).repos(), message.pageUrl, message.title));
+      case "LINK_SITE": {
+        // One step: use the branch the address is built from when it says so,
+        // else the repository's default branch.
+        const github = await client();
+        const [owner, repo] = message.fullName.split("/");
+        let branch = message.branch;
+        if (!branch) {
+          const found = (await github.repos()).find((item) => item.full_name === message.fullName);
+          const hint = deployBranchHint(message.pageUrl);
+          const branches = hint ? (await github.branches(owner, repo)).map((item) => item.name) : [];
+          branch = hint && branches.includes(hint) ? hint : found?.default_branch ?? "main";
+        }
+        const binding: RepositoryBinding = { id: crypto.randomUUID(), origin: new URL(message.pageUrl).origin, pathPrefix: defaultPathPrefix(message.pageUrl), owner, repo, branch, createdAt: Date.now() };
+        const next = [...(await bindings()).filter((item) => !sameScope(item, binding)), binding];
+        await chrome.storage.local.set({ bindings: next });
+        return okay(binding);
+      }
+      case "SAVE_NOW": {
+        // Stage and commit in one go, together with anything staged earlier.
+        const binding = await bindingById(message.change.bindingId);
+        const all = await stagedMap();
+        const sameLocation = (item: StagedChange) => item.candidate.path === message.change.candidate.path && item.candidate.start === message.change.candidate.start;
+        const pending = [...(all[binding.id] ?? []).filter((item) => !sameLocation(item)), message.change];
+        const summary = pending.length === 1 ? `Update "${message.change.snapshot.value.slice(0, 50)}" with JimaViewer` : `Update ${pending.length} texts with JimaViewer`;
+        const result = await (await client()).commit(binding, pending, message.mode, summary);
+        all[binding.id] = [];
+        const history = await storage.local("history", [] as SavedOperation[]);
+        await chrome.storage.local.set({ staged: all, history: [result.operation, ...history].slice(0, 100) });
+        return okay(result);
+      }
       case "LIST_HISTORY":
         return okay(await storage.local("history", [] as SavedOperation[]));
       default:
@@ -164,4 +224,18 @@ chrome.runtime.onMessage.addListener((message: ExtensionMessage, sender, sendRes
 
 chrome.runtime.onInstalled.addListener(() => {
   void chrome.storage.session.setAccessLevel({ accessLevel: "TRUSTED_CONTEXTS" });
+  // Right-click anywhere on a page to start editing; no need to open the popup.
+  chrome.contextMenus.removeAll(() => {
+    const hebrew = chrome.i18n.getUILanguage().toLowerCase().startsWith("he");
+    chrome.contextMenus.create({ id: "jimaviewer-edit", title: hebrew ? "עריכת הדף עם JimaViewer" : "Edit this page with JimaViewer", contexts: ["page", "selection", "link", "image"] });
+  });
+});
+
+chrome.contextMenus.onClicked.addListener((info, tab) => {
+  if (info.menuItemId === "jimaviewer-edit" && tab?.id) void activate(tab.id).catch(() => undefined);
+});
+
+// Keyboard shortcut (Alt+Shift+E by default; changeable on the extension shortcuts page).
+chrome.commands.onCommand.addListener((command, tab) => {
+  if (command === "toggle-editor" && tab?.id) void activate(tab.id).catch(() => undefined);
 });
