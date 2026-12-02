@@ -175,8 +175,12 @@ function createEditor(): { destroy(): void } {
       <div class="sl-result"></div>
     </section>`;
     const field = panel.querySelector<HTMLTextAreaElement>("[data-field=next]");
-    field?.focus();
-    field?.select();
+    // Caret at the end, nothing selected: with the whole text pre-selected, a
+    // mouse drag inside it starts drag-and-drop instead of selecting part of it.
+    if (field) {
+      field.focus();
+      field.setSelectionRange(field.value.length, field.value.length);
+    }
   }
 
   function kindLabel(kind: EditableKind): string {
@@ -272,6 +276,8 @@ function createEditor(): { destroy(): void } {
       const branch = `<code>${escapeHtml(binding.branch)}</code>`;
       // The new text is now the page's own: don't revert it on close.
       originalPreview = { kind: activeSnapshot.kind, value: nextValue };
+      input.disabled = false;
+      input.readOnly = true;
       if (result.operation.prUrl) {
         resultBox.innerHTML = `<div class="sl-success"><strong>${t(locale, "saved")}</strong><span>${t(locale, "savedPrNote").replace("{branch}", branch)}</span><a href="${escapeHtml(result.operation.prUrl)}" target="_blank" rel="noreferrer">${t(locale, "openPr")}</a></div>${nextButton()}`;
       } else {
@@ -432,7 +438,7 @@ const styles = String.raw`
   .sl-shell,.sl-outline{font:400 14px/1.45 var(--sl-font);letter-spacing:normal;word-spacing:normal;text-transform:none;text-align:start;-webkit-font-smoothing:antialiased;-moz-osx-font-smoothing:grayscale;text-rendering:optimizeLegibility;font-feature-settings:normal;font-variant:normal;font-kerning:normal}
   .sl-shell button,.sl-shell input,.sl-shell select,.sl-shell textarea{font:inherit;letter-spacing:inherit;color:inherit}
   .sl-shell code,.sl-shell pre{font-family:var(--sl-mono)}
-  .sl-shell{position:fixed;top:16px;right:16px;width:min(390px,calc(100vw - 32px));max-height:calc(100vh - 32px);display:flex;flex-direction:column;background:var(--sl-bg);color:var(--sl-text);border:1px solid var(--sl-line);border-radius:16px;box-shadow:0 24px 80px #0009;overflow:hidden;pointer-events:auto}
+  .sl-shell{position:fixed;z-index:2;top:16px;right:16px;width:min(390px,calc(100vw - 32px));max-height:calc(100vh - 32px);display:flex;flex-direction:column;background:var(--sl-bg);color:var(--sl-text);border:1px solid var(--sl-line);border-radius:16px;box-shadow:0 24px 80px #0009;overflow:hidden;pointer-events:auto}
   .sl-shell[dir=rtl]{right:auto;left:16px}
   .sl-toolbar{height:54px;flex:0 0 auto;display:flex;align-items:center;gap:6px;padding:0 10px 0 14px;border-bottom:1px solid var(--sl-line);background:color-mix(in srgb,var(--sl-bg) 93%,transparent);backdrop-filter:blur(14px)}
   .sl-shell[dir=rtl] .sl-toolbar{padding:0 14px 0 10px}
@@ -450,7 +456,7 @@ const styles = String.raw`
   .sl-target img{width:38px;height:38px;object-fit:contain}
   .sl-empty h2{font-size:15px;line-height:1.35;margin:14px 0 4px;font-weight:650}
   .sl-empty p{font-size:12px;color:var(--sl-muted);margin:0}
-  .sl-outline{display:none;position:fixed;top:0;left:0;pointer-events:none;border:2px solid var(--sl-brand);background:color-mix(in srgb,var(--sl-brand) 7%,transparent);border-radius:4px;box-shadow:0 0 0 1px #07120eaa,0 0 0 4px color-mix(in srgb,var(--sl-brand) 11%,transparent);transition:transform 50ms linear,width 50ms linear,height 50ms linear}
+  .sl-outline{display:none;position:fixed;z-index:1;top:0;left:0;pointer-events:none;border:2px solid var(--sl-brand);background:color-mix(in srgb,var(--sl-brand) 7%,transparent);border-radius:4px;box-shadow:0 0 0 1px #07120eaa,0 0 0 4px color-mix(in srgb,var(--sl-brand) 11%,transparent);transition:transform 50ms linear,width 50ms linear,height 50ms linear}
   .sl-editor,.sl-pending{padding:16px}
   .sl-section-head{display:flex;align-items:center;gap:10px;margin-bottom:14px;min-width:0}
   .sl-section-head>span{flex:0 0 auto;color:var(--sl-ink);background:color-mix(in srgb,var(--sl-brand) 8%,transparent);border:1px solid color-mix(in srgb,var(--sl-brand) 22%,transparent);border-radius:6px;padding:3px 7px;font:600 11px/1.3 var(--sl-mono)}
@@ -513,7 +519,8 @@ const styles = String.raw`
   .sl-inline{display:inline;margin:0;padding:0;font-size:12px;text-decoration:underline;color:var(--sl-ink)}
   .sl-editor .sl-actions{margin-top:14px}.sl-editor>.sl-link{margin-top:10px;font-size:12px}.sl-editor>.sl-link:disabled{opacity:.4;cursor:default}
   .sl-next{width:100%;margin-top:10px}
-  .sl-field textarea[data-field=next]{min-height:80px;font-size:15px}
+  .sl-field textarea[data-field=next]{min-height:80px;font-size:15px;user-select:text;-webkit-user-select:text}
+  .sl-field textarea[data-field=next][readonly]{background:var(--sl-soft);border-color:var(--sl-line);box-shadow:none}
   .sl-success strong{display:block;font-weight:650;margin-bottom:4px}.sl-success span{display:block;margin-top:4px;color:var(--sl-text)}.sl-success span code{direction:ltr;unicode-bidi:isolate}
   .sl-warning strong{display:block;font-weight:650;margin-bottom:4px}.sl-warning>span{display:block;margin-top:4px}.sl-searched code{font-size:11px;direction:ltr;unicode-bidi:isolate;color:var(--sl-text)}
 `;
