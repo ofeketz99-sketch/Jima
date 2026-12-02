@@ -1,6 +1,6 @@
 import type { DeviceFlowStart, RepositoryBinding, SavedOperation, SourceCandidate, StagedChange } from "../shared/types";
 import { applyChanges, validateSyntax } from "./patcher";
-import { locateInSource, normalize, pathMatchesHint, rankCandidates, SEARCHABLE_EXTENSIONS } from "./locator";
+import { demoteGeneratedCopies, locateInSource, normalize, pathMatchesHint, rankCandidates, SEARCHABLE_EXTENSIONS } from "./locator";
 
 const API = "https://api.github.com";
 const ACCEPT = "application/vnd.github+json";
@@ -189,7 +189,7 @@ export class GithubClient {
     if (hint) {
       const hinted = tree.length ? tree.filter((entry) => pathMatchesHint(entry.path, hint.file)).map((entry) => entry.path) : [hint.file];
       await scan(hinted);
-      if (found.length) return rankCandidates(found).slice(0, MAX_CANDIDATES);
+      if (found.length) return rankCandidates(demoteGeneratedCopies(found)).slice(0, MAX_CANDIDATES);
     }
 
     // 2. GitHub code search. It only indexes the default branch and can lag behind
@@ -200,7 +200,7 @@ export class GithubClient {
         const search = await this.request<{ items: Array<{ path: string }> }>(`/search/code?q=${encodeURIComponent(`"${query}" repo:${binding.owner}/${binding.repo}`)}&per_page=30`);
         const paths = search.items.map((item) => item.path).filter((path) => !tree.length || byPath.has(path));
         await scan(paths);
-        if (found.length) return rankCandidates(found).slice(0, MAX_CANDIDATES);
+        if (found.length) return rankCandidates(demoteGeneratedCopies(found)).slice(0, MAX_CANDIDATES);
       } catch {
         // Search can be rate limited or unavailable; the tree scan below still runs.
       }
@@ -209,7 +209,7 @@ export class GithubClient {
     // 3. Deterministic scan, most likely locations first. Previously this only ran
     //    when search returned no paths at all, so a stale search hit meant "not found".
     if (tree.length) await scan(searchablePaths(tree), MAX_SCANNED_FILES);
-    return rankCandidates(found).slice(0, MAX_CANDIDATES);
+    return rankCandidates(demoteGeneratedCopies(found)).slice(0, MAX_CANDIDATES);
   }
 
   private async ref(binding: RepositoryBinding, branch = binding.branch): Promise<{ object: { sha: string } }> {

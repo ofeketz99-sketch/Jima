@@ -251,7 +251,11 @@ function createEditor(): { destroy(): void } {
     panel.querySelectorAll<HTMLButtonElement>("button").forEach((button) => { button.disabled = true; });
     try {
       const result = await send<{ operation: { prUrl?: string; commitSha: string } }>({ type: "COMMIT_CHANGES", bindingId: binding.id, mode, message });
-      if (resultBox) resultBox.innerHTML = `<div class="sl-success">${t(locale, "saved")}${result.operation.prUrl ? `<a href="${escapeHtml(result.operation.prUrl)}" target="_blank">Pull Request</a>` : `<code>${result.operation.commitSha.slice(0, 8)}</code>`}</div>`;
+      // Say plainly whether the site will change: a pull request does nothing until it is merged.
+      const branch = escapeHtml(binding.branch);
+      if (resultBox) resultBox.innerHTML = result.operation.prUrl
+        ? `<div class="sl-success"><strong>${t(locale, "saved")}</strong><span>${t(locale, "savedPrNote").replace("{branch}", `<code>${branch}</code>`)}</span><a href="${escapeHtml(result.operation.prUrl)}" target="_blank" rel="noreferrer">${t(locale, "openPr")}</a></div>`
+        : `<div class="sl-success"><strong>${t(locale, "saved")}</strong> <code>${result.operation.commitSha.slice(0, 8)}</code><span>${t(locale, "savedDirectNote").replace("{branch}", `<code>${branch}</code>`)}</span></div>`;
     } catch (error) {
       const isConflict = error instanceof Error && (error as Error & { code?: string }).code === "CONFLICT";
       if (resultBox) resultBox.innerHTML = `<div class="sl-warning">${isConflict ? t(locale, "conflict") : escapeHtml(explain(error))}</div>`;
@@ -432,6 +436,7 @@ const styles = String.raw`
   .sl-change ins{color:var(--sl-ink);text-decoration:none}
   .sl-change pre{max-height:145px;overflow:auto;margin:0;padding:10px;background:var(--sl-code-bg);color:var(--sl-code-text);border-top:1px solid var(--sl-line);font-size:11px;line-height:1.5;white-space:pre;direction:ltr;text-align:left}
   .sl-result{margin-top:12px}
+  .sl-success strong{display:block;font-weight:650;margin-bottom:4px}.sl-success span{display:block;margin-top:4px;color:var(--sl-text)}.sl-success span code{direction:ltr;unicode-bidi:isolate}
   .sl-warning strong{display:block;font-weight:650;margin-bottom:4px}.sl-warning>span{display:block;margin-top:4px}.sl-searched code{font-size:11px;direction:ltr;unicode-bidi:isolate;color:var(--sl-text)}
 `;
 

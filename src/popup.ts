@@ -1,6 +1,6 @@
 import type { ApiResult, ExtensionMessage, RepositoryBinding, SavedOperation } from "./shared/types";
 import { errorText, themeLabels } from "./shared/i18n";
-import { bindingForPage, bindingLabel, defaultPathPrefix } from "./shared/site";
+import { bindingForPage, bindingLabel, defaultPathPrefix, deployBranchHint } from "./shared/site";
 import { DEFAULT_THEME, loadTheme, onThemeChange, saveTheme, THEME_CONTROLS_CSS, themeControlsHtml, themeCss, themeFromEvent, type UiTheme } from "./shared/theme";
 
 const app = document.querySelector<HTMLElement>("#app")!;
@@ -8,6 +8,8 @@ const themeStyle = document.head.appendChild(document.createElement("style"));
 const controlsStyle = document.head.appendChild(document.createElement("style"));
 controlsStyle.textContent = THEME_CONTROLS_CSS;
 let theme: UiTheme = { ...DEFAULT_THEME };
+/** Branch the current page's address is built from (Netlify branch deploys), if known. */
+let siteBranch: string | null = null;
 
 function appearanceCard(): string {
   return `<h2>Interface colors</h2><div class="card" id="appearance">${themeControlsHtml(theme, themeLabels("en"))}</div>`;
@@ -56,6 +58,10 @@ async function render(): Promise<void> {
   const origin = editableOrigin(tab?.url);
   const scope = origin && tab?.url ? bindingLabel({ origin, pathPrefix: defaultPathPrefix(tab.url) }) : "";
   const current = origin && tab?.url ? bindingForPage(bindings, tab.url) : undefined;
+  siteBranch = tab?.url && origin ? deployBranchHint(tab.url) : null;
+  const branchWarning = current && siteBranch && current.branch !== siteBranch
+    ? `<div class="error">This address is built from the <strong>${escapeHtml(siteBranch)}</strong> branch, but the project saves to <strong>${escapeHtml(current.branch)}</strong>. Changes will not appear here until they reach ${escapeHtml(siteBranch)}. Save the project again with ${escapeHtml(siteBranch)}.</div>`
+    : "";
   if (!authenticated) {
     app.innerHTML = `<h1>Connect GitHub</h1><p class="muted">Credentials stay in the extension session and are never embedded in source code.</p>
       <div class="card"><label class="field"><span>OAuth App client ID</span><input id="client-id" placeholder="Iv1…"></label><button class="primary" data-action="oauth">Connect with device flow</button><p class="muted">Create a GitHub OAuth App and enable Device Flow. No client secret is used.</p></div>
@@ -65,7 +71,7 @@ async function render(): Promise<void> {
 
   app.innerHTML = `<div class="user card"><img src="${escapeHtml(viewer?.avatar_url || "")}" alt=""><div class="grow"><strong>${escapeHtml(viewer?.login || "GitHub")}</strong><span>Connected for this browser session</span></div><button class="ghost" data-action="logout">Log out</button></div>
     ${origin ? `<button class="primary" data-action="activate">Edit this page</button>${current
-      ? `<div class="status">${escapeHtml(scope)} → <strong>${escapeHtml(current.owner)}/${escapeHtml(current.repo)}</strong> · ${escapeHtml(current.branch)}</div>`
+      ? `<div class="status">${escapeHtml(scope)} → <strong>${escapeHtml(current.owner)}/${escapeHtml(current.repo)}</strong> · ${escapeHtml(current.branch)}</div>${branchWarning}`
       : `<div class="error">${escapeHtml(scope)} is not connected to a repository yet. Choose one below and press Save project, then Edit this page.</div>`}` : `<div class="error">Open an http:// or https:// page to activate editing.</div>`}
     <h2>Connect current site</h2><div class="card">
       <label class="field"><span>Repository</span><select id="repo"><option value="">Loading repositories…</option></select></label>
@@ -102,7 +108,8 @@ document.addEventListener("change", (event) => {
   const branch = document.querySelector<HTMLSelectElement>("#branch")!;
   branch.innerHTML = `<option>Loading…</option>`;
   void send<Array<{ name: string }>>({ type: "LIST_BRANCHES", owner, repo }).then((branches) => {
-    const preferred = select.selectedOptions[0].dataset.default;
+    // A Netlify branch-deploy address names its branch; prefer it over the repository default.
+    const preferred = siteBranch && branches.some((item) => item.name === siteBranch) ? siteBranch : select.selectedOptions[0].dataset.default;
     branch.innerHTML = branches.map((item) => `<option value="${escapeHtml(item.name)}"${item.name === preferred ? " selected" : ""}>${escapeHtml(item.name)}</option>`).join("");
   }).catch(showError);
 });

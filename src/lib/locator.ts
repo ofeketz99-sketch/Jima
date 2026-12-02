@@ -10,7 +10,11 @@ interface LocateInput {
   hint?: SourceHint;
 }
 
+const HIDDEN_TEXT_TAGS = new Set(["title", "script", "style", "noscript", "template"]);
+
 interface RawMatch {
+  /** Enclosing tag for markup text, when known. */
+  tag?: string;
   start: number;
   end: number;
   kind: MatchKind;
@@ -183,8 +187,14 @@ function collectMarkupMatches(source: string, snapshot: ElementSnapshot, wanted:
       const rawStart = result.index + 1;
       const rawEnd = rawStart + result[1].length;
       if (normalize(decodeEntities(result[1])) !== wanted) continue;
+      // The tag whose `>` opens this text, e.g. "p" for `<p class="x">text`.
+      const opening = source.slice(source.lastIndexOf("<", result.index), result.index + 1).match(/^<([a-z][\w-]*)/iu);
+      const tag = opening?.[1].toLowerCase();
+      // <title>, <script>, <style> text is never what was clicked on the page
+      // (a click on "מחשבונים פיננסיים" once patched a <title> in a backup file).
+      if (tag && HIDDEN_TEXT_TAGS.has(tag) && tag !== snapshot.tagName.toLowerCase()) continue;
       const [start, end] = trimmedRange(source, rawStart, rawEnd);
-      matches.push({ start, end, nodeStart: result.index, kind: "html-text", value: source.slice(start, end) });
+      matches.push({ start, end, nodeStart: result.index, kind: "html-text", value: source.slice(start, end), tag });
       text.lastIndex = rawEnd;
     }
   } else {
@@ -235,6 +245,7 @@ function score(path: string, source: string, starts: number[], match: RawMatch, 
   if (snapshot.classes.some((name) => name.length > 2 && context.includes(name))) result += 0.04;
   if (snapshot.tagName && context.toLowerCase().includes(`<${snapshot.tagName.toLowerCase()}`)) result += 0.04;
   if (match.kind === "html-text" || match.kind === "html-attribute") result += 0.02;
+  if (match.tag && snapshot.tagName) result += match.tag === snapshot.tagName.toLowerCase() ? 0.06 : -0.06;
   return Math.min(1, result);
 }
 
@@ -277,6 +288,27 @@ export function locateInSource(input: LocateInput): SourceCandidate[] {
       source,
       explicit: Boolean(hint && pathMatchesHint(path, hint.file) && Math.abs(nodeLine - hint.line) <= 2),
     };
+  });
+}
+
+/**
+ * Many sites commit a build output next to its sources (A.NAV concatenates
+ * scripts/src/*.js into scripts/app.js). Editing the output is overwritten by
+ * the next build, so when the same text is also found under a `src/` folder,
+ * output files of the same type in that folder's parent rank lower.
+ */
+export function demoteGeneratedCopies(candidates: SourceCandidate[]): SourceCandidate[] {
+  const extension = (path: string) => path.split(".").pop()?.toLowerCase() ?? "";
+  const sourceRoots: Array<{ parent: string; extension: string }> = [];
+  for (const item of candidates) {
+    const found = item.path.match(/^(.*?\/)?src\//u);
+    if (found) sourceRoots.push({ parent: found[1] ?? "", extension: extension(item.path) });
+  }
+  if (!sourceRoots.length) return candidates;
+  return candidates.map((item) => {
+    if (/^(.*?\/)?src\//u.test(item.path)) return item;
+    const generated = sourceRoots.some((root) => root.extension === extension(item.path) && item.path.startsWith(root.parent));
+    return generated ? { ...item, confidence: Math.max(0, item.confidence - 0.3) } : item;
   });
 }
 

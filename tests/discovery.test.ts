@@ -174,3 +174,28 @@ describe("interface theme", () => {
     expect(css).toContain("--sl-font:");
   });
 });
+
+describe("wrong-element guards", () => {
+  it("never offers <title> or <script> text for a clicked element", () => {
+    const source = `<html><head><title>מחשבונים פיננסיים</title><script>var a="x"</script></head><body><p class="product-subtitle">מחשבונים פיננסיים</p></body></html>`;
+    const found = locateInSource({ path: "index.html", sha: "s", source, snapshot: snapshot("מחשבונים פיננסיים") });
+    expect(found).toHaveLength(1);
+    expect(source.slice(found[0].start - 30, found[0].start)).toContain("<p");
+  });
+
+  it("ranks a src file above a committed build output with the same text", async () => {
+    const { demoteGeneratedCopies, rankCandidates } = await import("../src/lib/locator");
+    const bundle = locateInSource({ path: "scripts/app.js", sha: "a", source: `var t="חיסכון"`, snapshot: snapshot("חיסכון") });
+    const source = locateInSource({ path: "scripts/src/98-home.js", sha: "b", source: `var t="חיסכון"`, snapshot: snapshot("חיסכון") });
+    const ranked = rankCandidates(demoteGeneratedCopies([...bundle, ...source]));
+    expect(ranked[0].path).toBe("scripts/src/98-home.js");
+    expect(ranked[1].confidence).toBeLessThan(0.9);
+  });
+
+  it("does not demote files of another type next to src", async () => {
+    const { demoteGeneratedCopies } = await import("../src/lib/locator");
+    const html = locateInSource({ path: "index.html", sha: "a", source: `<h1>Hi there</h1>`, snapshot: snapshot("Hi there", { tagName: "h1" }) });
+    const tsx = locateInSource({ path: "src/App.tsx", sha: "b", source: `const a = <h1>Hi there</h1>`, snapshot: snapshot("Hi there", { tagName: "h1" }) });
+    expect(demoteGeneratedCopies([...html, ...tsx])[0].confidence).toBe(html[0].confidence);
+  });
+});

@@ -32,3 +32,14 @@ describe("site scope", () => {
     expect(sameScope(bind("a", "https://user.github.io", "/HUB/"), bind("b", "https://user.github.io", "/hub/"))).toBe(true);
   });
 });
+
+describe("deploy branch hint", () => {
+  it("reads the branch from Netlify branch-deploy addresses only", async () => {
+    const { deployBranchHint } = await import("../src/shared/site");
+    expect(deployBranchHint("https://dev--anavfin.netlify.app/")).toBe("dev");
+    expect(deployBranchHint("https://feature-x--site.netlify.app/a")).toBe("feature-x");
+    expect(deployBranchHint("https://anavfin.netlify.app/")).toBeNull();
+    expect(deployBranchHint("https://deploy-preview-12--site.netlify.app/")).toBeNull();
+    expect(deployBranchHint("https://user.github.io/HUB/")).toBeNull();
+  });
+});

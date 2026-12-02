@@ -35,3 +35,14 @@ export function bindingForPage(bindings: RepositoryBinding[], pageUrl: string): 
 export function sameScope(a: RepositoryBinding, b: RepositoryBinding): boolean {
   return a.origin === b.origin && bindingPrefix(a).toLowerCase() === bindingPrefix(b).toLowerCase();
 }
+
+/**
+ * The branch a deploy address is built from, when the address says so.
+ * Netlify branch deploys look like `dev--anavfin.netlify.app`.
+ */
+export function deployBranchHint(pageUrl: string): string | null {
+  const host = new URL(pageUrl).hostname;
+  const netlify = host.match(/^([a-z0-9][a-z0-9-]*?)--[a-z0-9-]+\.netlify\.app$/iu);
+  if (netlify && !/^deploy-preview-\d+$/iu.test(netlify[1]) && !/^[0-9a-f]{24}$/iu.test(netlify[1])) return netlify[1];
+  return null;
+}
