@@ -173,7 +173,8 @@ function createEditor(): { destroy(): void } {
   function renderCandidates(): void {
     const matches = panel.querySelector<HTMLElement>(".sl-matches");
     if (!matches) return;
-    if (!candidates.length) matches.innerHTML = `<div class="sl-warning">${t(locale, "noMatch")}</div>`;
+    // Name the repository that was searched: "not found" is usually a binding to the wrong repo or branch, not external content.
+    if (!candidates.length) matches.innerHTML = `<div class="sl-warning"><strong>${t(locale, "noMatch")}</strong>${binding ? `<span class="sl-searched">${t(locale, "searchedIn")} <code>${escapeHtml(`${binding.owner}/${binding.repo}`)}</code> · <code>${escapeHtml(binding.branch)}</code></span>` : ""}<span>${t(locale, "noMatchHelp")}</span></div>`;
     else {
       matches.innerHTML = `${candidates.length > 1 ? `<p class="sl-hint">${t(locale, "chooseMatch")}</p>` : ""}${candidates.map(candidateCard).join("")}`;
       selected = candidates.length === 1 || candidates[0].confidence >= 0.9 ? candidates[0] : null;
@@ -431,6 +432,7 @@ const styles = String.raw`
   .sl-change ins{color:var(--sl-ink);text-decoration:none}
   .sl-change pre{max-height:145px;overflow:auto;margin:0;padding:10px;background:var(--sl-code-bg);color:var(--sl-code-text);border-top:1px solid var(--sl-line);font-size:11px;line-height:1.5;white-space:pre;direction:ltr;text-align:left}
   .sl-result{margin-top:12px}
+  .sl-warning strong{display:block;font-weight:650;margin-bottom:4px}.sl-warning>span{display:block;margin-top:4px}.sl-searched code{font-size:11px;direction:ltr;unicode-bidi:isolate;color:var(--sl-text)}
 `;
 
 // Initialize only after the stylesheet constant exists. Bundlers may lower
