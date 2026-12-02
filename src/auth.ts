@@ -1,6 +1,9 @@
 import type { ApiResult, DeviceFlowStart, ExtensionMessage } from "./shared/types";
+import { loadTheme, themeCss } from "./shared/theme";
 
 const app = document.querySelector<HTMLElement>("#app")!;
+const themeStyle = document.head.appendChild(document.createElement("style"));
+void loadTheme().then((theme) => { themeStyle.textContent = themeCss(theme, ":root"); }).catch(() => undefined);
 const send = async <T>(message: ExtensionMessage): Promise<T> => {
   const response = await chrome.runtime.sendMessage(message) as ApiResult<T>;
   if (!response.ok) throw new Error(response.error || "Unknown error");

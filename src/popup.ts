@@ -1,6 +1,31 @@
 import type { ApiResult, ExtensionMessage, RepositoryBinding, SavedOperation } from "./shared/types";
+import { themeLabels } from "./shared/i18n";
+import { DEFAULT_THEME, loadTheme, onThemeChange, saveTheme, THEME_CONTROLS_CSS, themeControlsHtml, themeCss, themeFromEvent, type UiTheme } from "./shared/theme";
 
 const app = document.querySelector<HTMLElement>("#app")!;
+const themeStyle = document.head.appendChild(document.createElement("style"));
+const controlsStyle = document.head.appendChild(document.createElement("style"));
+controlsStyle.textContent = THEME_CONTROLS_CSS;
+let theme: UiTheme = { ...DEFAULT_THEME };
+
+function appearanceCard(): string {
+  return `<h2>Interface colors</h2><div class="card" id="appearance">${themeControlsHtml(theme, themeLabels("en"))}</div>`;
+}
+
+function applyTheme(next: UiTheme): void {
+  theme = next;
+  themeStyle.textContent = themeCss(theme, ":root");
+  const card = document.querySelector<HTMLElement>("#appearance");
+  if (card) card.innerHTML = themeControlsHtml(theme, themeLabels("en"));
+}
+
+function onThemeEvent(event: Event): boolean {
+  const next = themeFromEvent(event, theme);
+  if (!next) return false;
+  applyTheme(next);
+  void saveTheme(next);
+  return true;
+}
 const send = async <T>(message: ExtensionMessage): Promise<T> => {
   const response = await chrome.runtime.sendMessage(message) as ApiResult<T>;
   if (!response.ok) throw new Error(response.error || "Unknown error");
@@ -31,7 +56,7 @@ async function render(): Promise<void> {
   if (!authenticated) {
     app.innerHTML = `<h1>Connect GitHub</h1><p class="muted">Credentials stay in the extension session and are never embedded in source code.</p>
       <div class="card"><label class="field"><span>OAuth App client ID</span><input id="client-id" placeholder="Iv1…"></label><button class="primary" data-action="oauth">Connect with device flow</button><p class="muted">Create a GitHub OAuth App and enable Device Flow. No client secret is used.</p></div>
-      <h2>Alternative for local testing</h2><div class="card"><label class="field"><span>Fine-grained access token (session only)</span><input id="token" type="password" autocomplete="off" placeholder="github_pat_…"></label><button data-action="token">Use token for this session</button><div id="error"></div></div>`;
+      <h2>Alternative for local testing</h2><div class="card"><label class="field"><span>Fine-grained access token (session only)</span><input id="token" type="password" autocomplete="off" placeholder="github_pat_…"></label><button data-action="token">Use token for this session</button><div id="error"></div></div>${appearanceCard()}`;
     return;
   }
 
@@ -47,7 +72,7 @@ async function render(): Promise<void> {
       const project = bindings.find((item) => item.id === operation.bindingId);
       const url = operation.prUrl || (project ? `https://github.com/${encodeURIComponent(project.owner)}/${encodeURIComponent(project.repo)}/commit/${operation.commitSha}` : "");
       return `<div class="project"><strong>${escapeHtml(operation.summary)}</strong><code>${escapeHtml(operation.branch)} · ${operation.commitSha.slice(0, 8)}</code>${url ? `<button data-open-url="${escapeHtml(url)}">Open</button>` : ""}</div>`;
-    }).join("") : '<div class="empty">Saved commits and pull requests appear here.</div>'}</div>`;
+    }).join("") : '<div class="empty">Saved commits and pull requests appear here.</div>'}</div>${appearanceCard()}`;
 
   try {
     const repos = await send<Array<{ full_name: string; default_branch: string; permissions?: { push?: boolean } }>>({ type: "LIST_REPOS" });
@@ -60,6 +85,8 @@ function showError(error: unknown): void {
   const box = document.querySelector<HTMLElement>("#error");
   if (box) box.innerHTML = `<div class="error">${escapeHtml(error instanceof Error ? error.message : String(error))}</div>`;
 }
+
+document.addEventListener("input", (event) => { onThemeEvent(event); });
 
 document.addEventListener("change", (event) => {
   const select = event.target as HTMLSelectElement;
@@ -74,6 +101,7 @@ document.addEventListener("change", (event) => {
 });
 
 document.addEventListener("click", (event) => {
+  if (onThemeEvent(event)) return;
   const button = (event.target as Element).closest<HTMLButtonElement>("button");
   if (!button) return;
   const action = button.dataset.action;
@@ -107,4 +135,6 @@ document.addEventListener("click", (event) => {
   if (openUrl) void chrome.tabs.create({ url: openUrl });
 });
 
+void loadTheme().then(applyTheme).catch(() => undefined);
+onThemeChange(applyTheme);
 void render().catch((error) => { app.innerHTML = `<div class="error">${escapeHtml(error instanceof Error ? error.message : String(error))}</div>`; });

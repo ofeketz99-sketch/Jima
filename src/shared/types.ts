@@ -19,7 +19,7 @@ export interface SourceHint {
   column: number;
 }
 
-export type MatchKind = "jsx-text" | "string-literal" | "template" | "json-string" | "html-text" | "html-attribute";
+export type MatchKind = "jsx-text" | "string-literal" | "template" | "json-string" | "html-text" | "html-attribute" | "text";
 
 export interface SourceCandidate {
   id: string;

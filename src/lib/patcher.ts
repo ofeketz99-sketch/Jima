@@ -13,6 +13,12 @@ function escapeFor(candidate: SourceCandidate, value: string): string {
       .replace(/\n/g, "\\n");
   }
   if (candidate.kind === "template") return value.replace(/`/g, "\\`").replace(/\$\{/g, "\\${");
+  if (candidate.kind === "html-attribute") {
+    // Keep the attribute well-formed when the new value contains its quote character.
+    const quote = candidate.source[candidate.start - 1];
+    return quote === "'" ? value.replace(/'/g, "&#39;") : value.replace(/"/g, "&quot;");
+  }
+  if (candidate.kind === "jsx-text") return value.replace(/[{}<>]/g, (char) => `{${JSON.stringify(char)}}`);
   return value;
 }
 

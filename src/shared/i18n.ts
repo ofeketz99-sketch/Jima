@@ -1,3 +1,5 @@
+import type { ThemeLabels } from "./theme";
+
 export type Locale = "he" | "en";
 
 const copy = {
@@ -23,6 +25,19 @@ const copy = {
     conflict: "הקוד השתנה מאז תחילת העריכה. רעננו ונסו שוב.",
     saved: "השינוי נשמר ב־GitHub",
     close: "סגירה",
+    appearance: "צבעי הממשק",
+    themeMode: "ערכת צבעים",
+    modeAuto: "אוטומטי",
+    modeLight: "בהיר",
+    modeDark: "כהה",
+    modeMidnight: "חצות",
+    accent: "צבע הדגשה",
+    customColor: "צבע מותאם אישית",
+    resetTheme: "איפוס לברירת המחדל",
+    property: "מאפיין",
+    bestMatch: "התאמה מובילה",
+    commitMessage: "הודעת commit",
+    mapped: "ממופה",
   },
   en: {
     product: "JimaViewer",
@@ -46,12 +61,36 @@ const copy = {
     conflict: "The source changed after editing began. Refresh and try again.",
     saved: "Saved to GitHub",
     close: "Close",
+    appearance: "Interface colors",
+    themeMode: "Theme",
+    modeAuto: "Auto",
+    modeLight: "Light",
+    modeDark: "Dark",
+    modeMidnight: "Midnight",
+    accent: "Accent color",
+    customColor: "Custom color",
+    resetTheme: "Reset to default",
+    property: "Property",
+    bestMatch: "Best match",
+    commitMessage: "Commit message",
+    mapped: "mapped",
   },
 } as const;
 
 export function localeForPage(): Locale {
   const language = document.documentElement.lang || navigator.language;
   return language.toLowerCase().startsWith("he") ? "he" : "en";
+}
+
+export function themeLabels(locale: Locale): ThemeLabels {
+  return {
+    appearance: t(locale, "appearance"),
+    mode: t(locale, "themeMode"),
+    modes: { auto: t(locale, "modeAuto"), light: t(locale, "modeLight"), dark: t(locale, "modeDark"), midnight: t(locale, "modeMidnight") },
+    accent: t(locale, "accent"),
+    custom: t(locale, "customColor"),
+    reset: t(locale, "resetTheme"),
+  };
 }
 
 export function t(locale: Locale, key: keyof (typeof copy)["en"]): string {
