@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="he" dir="rtl">
+  <head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>SourceLens visual QA</title></head>
+  <body>
+    <div id="root"></div>
+    <script>
+      // Visual-only harness for the compiled content script. Core GitHub behavior
+      // is covered separately by API tests; this page never ships in dist/.
+      const staged = [];
+      window.chrome = { runtime: { sendMessage: async (message) => {
+        if (message.type === "LOCATE_SOURCE") {
+          const source = `export function Hero(){return <h1>${message.snapshot.value}</h1>}`;
+          const start = source.indexOf(message.snapshot.value);
+          return { ok: true, data: {
+            binding: { id: "qa", origin: location.origin, owner: "demo", repo: "clarity", branch: "main", createdAt: Date.now() },
+            candidates: [{ id: "qa-match", path: "src/main.tsx", line: 21, column: 9, start, end: start + message.snapshot.value.length, kind: "jsx-text", confidence: .99, context: `<h1>${message.snapshot.value}</h1>`, original: message.snapshot.value, fileSha: "qa-sha", source, explicit: true }]
+          }};
+        }
+        if (message.type === "STAGE_CHANGE") { staged.push(message.change); return { ok: true, data: staged }; }
+        if (message.type === "LIST_STAGED") return { ok: true, data: staged };
+        if (message.type === "REMOVE_STAGED") { const index = staged.findIndex((item) => item.id === message.changeId); if (index >= 0) staged.splice(index, 1); return { ok: true, data: staged }; }
+        return { ok: false, error: "Unsupported visual QA action" };
+      }}};
+    </script>
+    <script type="module" src="/src/main.tsx"></script>
+    <script src="/@fs/workspace/visual-git-editor/dist/content.js"></script>
+  </body>
+</html>
