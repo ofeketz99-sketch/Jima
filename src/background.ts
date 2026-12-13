@@ -1,4 +1,4 @@
-import { GithubClient, pollDeviceFlow, startDeviceFlow } from "./lib/github";
+import { GithubClient, isNotFastForward, pollDeviceFlow, startDeviceFlow } from "./lib/github";
 import { bindingForPage, defaultPathPrefix, deployBranchHint, rankRepositories, sameScope } from "./shared/site";
 import type { ApiResult, ExtensionMessage, RepositoryBinding, SavedOperation, StagedChange } from "./shared/types";
 
@@ -24,7 +24,7 @@ function failure(error: unknown): ApiResult {
   const message = error instanceof Error ? error.message : String(error);
   const status = (error as { status?: number } | null)?.status;
   let code: string | undefined;
-  if (message.startsWith("CONFLICT:")) code = "CONFLICT";
+  if (message.startsWith("CONFLICT:") || isNotFastForward(error)) code = "CONFLICT";
   else if (KNOWN_CODES.has(message)) code = message;
   else if (status === 401) code = "AUTH_INVALID";
   else if (status === 403 || status === 429) code = /rate limit/iu.test(message) ? "RATE_LIMITED" : "NO_ACCESS";

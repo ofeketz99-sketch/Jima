@@ -433,11 +433,15 @@ const paletteIcon = `<svg width="16" height="16" viewBox="0 0 24 24" fill="none"
 // carries `all:initial`, which wins over `:host` rules, so typography is set on
 // .sl-shell itself and form controls inherit it explicitly (browsers give
 // buttons, inputs and textareas their own system font otherwise).
+// Chrome passes the page's own ::selection colours into the shadow tree
+// (highlight inheritance), so a site that styles or hides its selection made
+// selected text in the editor invisible: the panel sets its own.
 const styles = String.raw`
   *{box-sizing:border-box}
   .sl-shell,.sl-outline{font:400 14px/1.45 var(--sl-font);letter-spacing:normal;word-spacing:normal;text-transform:none;text-align:start;-webkit-font-smoothing:antialiased;-moz-osx-font-smoothing:grayscale;text-rendering:optimizeLegibility;font-feature-settings:normal;font-variant:normal;font-kerning:normal}
   .sl-shell button,.sl-shell input,.sl-shell select,.sl-shell textarea{font:inherit;letter-spacing:inherit;color:inherit}
   .sl-shell code,.sl-shell pre{font-family:var(--sl-mono)}
+  .sl-shell ::selection{background:color-mix(in srgb,var(--sl-brand) 45%,transparent);color:var(--sl-text)}
   .sl-shell{position:fixed;z-index:2;top:16px;right:16px;width:min(390px,calc(100vw - 32px));max-height:calc(100vh - 32px);display:flex;flex-direction:column;background:var(--sl-bg);color:var(--sl-text);border:1px solid var(--sl-line);border-radius:16px;box-shadow:0 24px 80px #0009;overflow:hidden;pointer-events:auto}
   .sl-shell[dir=rtl]{right:auto;left:16px}
   .sl-toolbar{height:54px;flex:0 0 auto;display:flex;align-items:center;gap:6px;padding:0 10px 0 14px;border-bottom:1px solid var(--sl-line);background:color-mix(in srgb,var(--sl-bg) 93%,transparent);backdrop-filter:blur(14px)}

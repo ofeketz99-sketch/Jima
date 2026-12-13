@@ -95,7 +95,12 @@ export class GithubClient {
   constructor(private readonly token: string) {}
 
   private async request<T>(path: string, init: RequestInit = {}): Promise<T> {
+    // GitHub sends `Cache-Control: max-age=60` on reads, so a second save within
+    // a minute got the branch head from before the first one from the browser
+    // cache; its commit then had a stale parent and GitHub refused the update as
+    // "Update is not a fast forward". Always ask GitHub itself.
     const response = await fetch(path.startsWith("http") ? path : `${API}${path}`, {
+      cache: "no-store",
       ...init,
       headers: {
         Accept: ACCEPT,
@@ -218,6 +223,18 @@ export class GithubClient {
 
   async commit(binding: RepositoryBinding, staged: StagedChange[], mode: "pull-request" | "direct", message: string): Promise<CommitResult> {
     if (!staged.length) throw new Error("NO_STAGED_CHANGES");
+    try {
+      return await this.commitOnce(binding, staged, mode, message);
+    } catch (error) {
+      // The branch moved between reading its head and updating it (another
+      // push landed). Build the commit again on the new head: the file SHA
+      // checks run again, so a change to an edited file still stops the save.
+      if (!isNotFastForward(error)) throw error;
+      return this.commitOnce(binding, staged, mode, message);
+    }
+  }
+
+  private async commitOnce(binding: RepositoryBinding, staged: StagedChange[], mode: "pull-request" | "direct", message: string): Promise<CommitResult> {
     const byPath = new Map<string, StagedChange[]>();
     for (const change of staged) {
       const pathChanges = byPath.get(change.candidate.path) ?? [];
@@ -282,6 +299,12 @@ export class GithubClient {
     };
     return { operation, changedFiles: [...byPath.keys()] };
   }
+}
+
+/** GitHub's 422 when a branch update would drop commits (`force: false`). */
+export function isNotFastForward(error: unknown): boolean {
+  const status = (error as { status?: number } | null)?.status;
+  return status === 422 && /fast[- ]forward/iu.test(error instanceof Error ? error.message : String(error));
 }
 
 export async function startDeviceFlow(clientId: string): Promise<DeviceFlowStart> {
